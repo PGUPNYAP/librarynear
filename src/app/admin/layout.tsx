@@ -1,8 +1,8 @@
 import { logout } from "./actions";
-import Link from "next/link";
 import { Suspense } from "react";
 import { FlashBanner } from "@/components/flash-banner";
-import { Search, Users, Building2, LogOut, BarChart3, ClipboardCheck, UserRoundCog, MapPinned } from "lucide-react";
+import { LogOut, Search } from "lucide-react";
+import { AdminNav } from "./admin-nav";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -16,64 +16,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           LibraryNear Admin
         </div>
 
-        <nav className="flex-1 px-4 py-6 flex flex-col gap-2">
-          <Link
-            href="/admin"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-muted transition-colors text-black"
-          >
-            <Users className="w-4 h-4" />
-            Leads Inbox
-          </Link>
-          <Link
-            href="/admin/libraries"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-muted transition-colors text-black"
-          >
-            <Building2 className="w-4 h-4" />
-            Libraries Editor
-          </Link>
-          <Link
-            href="/sales/quick-fill"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-muted transition-colors text-black"
-          >
-            <Building2 className="w-4 h-4" />
-            Quick fill
-          </Link>
-          <Link
-            href="/admin/owner-submissions"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-muted transition-colors text-black"
-          >
-            <ClipboardCheck className="w-4 h-4" />
-            Owner Submissions
-          </Link>
-          <Link
-            href="/admin/analytics"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-muted transition-colors text-black"
-          >
-            <BarChart3 className="w-4 h-4" />
-            Analytics
-          </Link>
-          <Link
-            href="/admin/assignments"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-muted transition-colors text-black"
-          >
-            <MapPinned className="w-4 h-4" />
-            Assignments
-          </Link>
-          <Link
-            href="/admin/search"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-muted transition-colors text-black"
-          >
-            <Search className="w-4 h-4" />
-            Search learning
-          </Link>
-          <Link
-            href="/admin/team"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-muted transition-colors text-black"
-          >
-            <UserRoundCog className="w-4 h-4" />
-            Team
-          </Link>
-        </nav>
+        <AdminNav />
 
         <div className="p-4 border-t border-border">
           <form action={logout}>

@@ -5,6 +5,9 @@ import { DURATION_OPTIONS, SEAT_TYPE_OPTIONS, calculateDiscountedPrice, countWor
 import { newPlanRow, type FieldErrors, type PlanRow } from "@/lib/library-form";
 import { FieldError, inputClass, textareaClass } from "@/components/library-form/form-controls";
 
+/** "" is the full day; a list instead of typing means no impossible values like 56. */
+const HOUR_CHOICES = ["", ...Array.from({ length: 23 }, (_, i) => String(i + 1))];
+
 function Cell({ name, label, error, className = "", children }: { name: string; label: string; error?: string; className?: string; children: React.ReactNode }) {
   return (
     <div data-field={name} className={`min-w-0 space-y-1 ${className}`}>
@@ -63,7 +66,12 @@ export function PlanRowsEditor({
                 </select>
               </Cell>
               <Cell name={key("hours_per_day")} label="Hours a day" error={errors[key("hours_per_day")]}>
-                <input value={row.hours_per_day} inputMode="numeric" placeholder="Full day" onChange={(event) => update(index, { hours_per_day: event.target.value.replace(/[^\d]/g, "").slice(0, 2) })} onBlur={() => onBlur?.(key("hours_per_day"))} className={inputClass} aria-invalid={Boolean(errors[key("hours_per_day")])} />
+                <select value={HOUR_CHOICES.includes(row.hours_per_day) ? row.hours_per_day : ""} onChange={(event) => update(index, { hours_per_day: event.target.value })} onBlur={() => onBlur?.(key("hours_per_day"))} className={inputClass} aria-invalid={Boolean(errors[key("hours_per_day")])}>
+                  <option value="">Full day</option>
+                  {HOUR_CHOICES.slice(1).map((hours) => (
+                    <option key={hours} value={hours}>{hours} {hours === "1" ? "hour" : "hours"}</option>
+                  ))}
+                </select>
               </Cell>
               <Cell name={key("base_price")} label="Price (₹)" error={errors[key("base_price")]}>
                 <input value={row.base_price} inputMode="numeric" placeholder="2500" onChange={(event) => update(index, { base_price: event.target.value.replace(/[^\d]/g, "").slice(0, 7) })} onBlur={() => onBlur?.(key("base_price"))} className={inputClass} aria-invalid={Boolean(errors[key("base_price")])} />
@@ -71,7 +79,9 @@ export function PlanRowsEditor({
             </div>
 
             <details className="mt-2 group" open={Boolean(row.discount_percentage || row.description || row.offer_name || row.plan_category === "offer" || errors[key("discount_percentage")] || errors[key("description")])}>
-              <summary className="cursor-pointer list-none text-xs font-medium text-muted-foreground hover:text-black">Discount, offer or note</summary>
+              <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg py-1 text-xs font-medium text-primary hover:underline">
+                <Plus className="h-3.5 w-3.5 transition-transform group-open:rotate-45" aria-hidden /> Discount, offer or note
+              </summary>
               <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Cell name={key("discount_percentage")} label="Discount %" error={errors[key("discount_percentage")]}>
                   <input value={row.discount_percentage} inputMode="numeric" placeholder="0" onChange={(event) => update(index, { discount_percentage: event.target.value.replace(/[^\d]/g, "").slice(0, 2) })} className={inputClass} aria-invalid={Boolean(errors[key("discount_percentage")])} />

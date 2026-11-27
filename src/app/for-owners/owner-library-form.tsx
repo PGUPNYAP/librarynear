@@ -90,7 +90,8 @@ export function OwnerLibraryForm({ submission }: { submission: EditableSubmissio
                 initialImageUrls={submission?.image_urls ?? []}
                 onChange={(next) => {
                   setPhotos(next);
-                  if (next.uploadState === "ready") setPhotoError(undefined);
+                  // The photo box shows its own uploading/failed notes; drop the stale submit error.
+                  if (next.uploadState !== "missing") setPhotoError(undefined);
                 }}
               />
               <FieldError message={photoError} />

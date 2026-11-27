@@ -64,6 +64,14 @@ export function assertValidImageFile(file: File, maxBytes: number = MAX_IMAGE_UP
   }
 }
 
+/** The ImageKit account has hit its plan's upload or storage limit. */
+export class ImageStorageUnavailableError extends Error {
+  constructor() {
+    super("Photo uploads are paused for a short while. Please try again later.");
+    this.name = "ImageStorageUnavailableError";
+  }
+}
+
 function getImageKitAuthHeader() {
   const privateKey = process.env.IMAGEKIT_PRIVATE_KEY;
   if (!privateKey) {
@@ -102,6 +110,11 @@ export async function uploadImageKitFile({
   });
 
   if (!response.ok) {
+    const detail = (await response.json().catch(() => null)) as { message?: string } | null;
+    console.error(`ImageKit upload refused (${response.status}): ${detail?.message ?? "no message"}`);
+    if (response.status === 403 && /limit/i.test(detail?.message ?? "")) {
+      throw new ImageStorageUnavailableError();
+    }
     throw new Error(`Failed to upload image (${response.status})`);
   }
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { deleteImageKitFile, getImageKitFileDetails, uploadImageKitFile } from "@/lib/server/imagekit";
+import { deleteImageKitFile, getImageKitFileDetails, ImageStorageUnavailableError, uploadImageKitFile } from "@/lib/server/imagekit";
 import { getClientIp, rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -56,6 +56,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(uploaded);
   } catch (error) {
+    if (error instanceof ImageStorageUnavailableError) {
+      return NextResponse.json({ error: error.message }, { status: 503 });
+    }
     const message = error instanceof Error ? error.message : "";
     if (/allowed|under \d+ MB|No image/i.test(message)) {
       return NextResponse.json({ error: message }, { status: 400 });

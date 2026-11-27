@@ -163,12 +163,19 @@ function EditorSheet({ library, allowDelete, onClose }: { library: AdminLibraryB
     [form, library.id, onClose, router, version],
   );
 
+  // The handlers change on every keystroke; read the latest through a ref so the
+  // effect below runs once. Re-running it moved focus off the field being typed in.
+  const handlers = useRef({ requestClose, save });
+  useEffect(() => {
+    handlers.current = { requestClose, save };
+  }, [requestClose, save]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") requestClose();
+      if (event.key === "Escape") handlers.current.requestClose();
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        void save();
+        void handlers.current.save();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -179,7 +186,7 @@ function EditorSheet({ library, allowDelete, onClose }: { library: AdminLibraryB
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previousOverflow;
     };
-  }, [requestClose, save]);
+  }, []);
 
   const remove = async () => {
     setDeleting(true);
