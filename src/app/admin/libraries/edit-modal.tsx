@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Edit3, ImagePlus, Loader2, Trash2, X } from "lucide-react";
+import { Check, Edit3, ImagePlus, Loader2, StickyNote, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import type { Tables } from "@/types/supabase";
 import { deleteLibraryBranch, updateLibraryBranch, type UpdateLibraryResult } from "./actions";
 import { deleteLibraryImage } from "./image-actions";
+import { addLibraryNote, deleteLibraryNote, listLibraryNotes, type StaffNote } from "./note-actions";
 import { FIELD_LABELS, libraryToFormValues } from "@/lib/library-form";
 import { FieldError, FormSection } from "@/components/library-form/form-controls";
 import { DraftBanner, ErrorSummary, LibraryFormFields } from "@/components/library-form/library-form-fields";
@@ -103,6 +104,114 @@ function Photos({ libraryId, initial, disabled }: { libraryId: string; initial: 
         </label>
       </div>
       <FieldError message={error ?? undefined} />
+    </FormSection>
+  );
+}
+
+const MAX_NOTE_LENGTH = 2000;
+
+function formatNoteTime(iso: string) {
+  return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+
+/** Internal staff notes. They save on their own, separately from the library form. */
+function StaffNotes({ libraryId, canDeleteAny }: { libraryId: string; canDeleteAny: boolean }) {
+  const [notes, setNotes] = useState<StaffNote[] | null>(null);
+  const [draft, setDraft] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    listLibraryNotes(libraryId)
+      .then((result) => {
+        if (cancelled) return;
+        if (result.ok) setNotes(result.notes);
+        else {
+          setNotes([]);
+          setError(result.error);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setNotes([]);
+        setError("Couldn't load notes. Check your connection.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [libraryId]);
+
+  const add = async () => {
+    const text = draft.trim();
+    if (!text || adding) return;
+    setAdding(true);
+    setError(null);
+    const result = await addLibraryNote(libraryId, text).catch(() => ({ ok: false as const, error: "Couldn't save the note. Check your connection." }));
+    setAdding(false);
+    if (result.ok) {
+      setNotes((current) => [result.note, ...(current ?? [])]);
+      setDraft("");
+    } else setError(result.error);
+  };
+
+  const remove = async (id: string) => {
+    const previous = notes;
+    setNotes((current) => (current ?? []).filter((note) => note.id !== id));
+    const result = await deleteLibraryNote(libraryId, id).catch(() => ({ ok: false, error: "Check your connection and try again." }));
+    if (!result.ok) {
+      setNotes(previous);
+      setError(result.error ?? "Couldn't remove the note.");
+    }
+  };
+
+  return (
+    <FormSection id="sec-notes" title="Team notes" description="Only admins and sales can see these. Notes save straight away.">
+      <div className="space-y-3">
+        <div className="space-y-2">
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value.slice(0, MAX_NOTE_LENGTH))}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault();
+                void add();
+              }
+            }}
+            rows={3}
+            placeholder="e.g. Owner asked us to call after 6 pm. Fees confirmed on phone."
+            aria-label="New note"
+            className="w-full rounded-xl border border-border bg-white px-3 py-2 text-sm text-black outline-none focus:border-black"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">{draft.length > MAX_NOTE_LENGTH - 200 ? `${draft.length}/${MAX_NOTE_LENGTH}` : ""}</span>
+            <button type="button" onClick={() => void add()} disabled={!draft.trim() || adding} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-black px-4 text-sm font-semibold text-white disabled:opacity-40">
+              {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <StickyNote className="h-4 w-4" />}
+              {adding ? "Saving" : "Save note"}
+            </button>
+          </div>
+        </div>
+        <FieldError message={error ?? undefined} />
+        {notes === null ? (
+          <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading notes</p>
+        ) : notes.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No notes yet.</p>
+        ) : (
+          <ul className="space-y-2">
+            {notes.map((note) => (
+              <li key={note.id} className="rounded-xl bg-muted/60 px-3 py-2">
+                <p className="whitespace-pre-wrap break-words text-sm text-black">{note.body}</p>
+                <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate">{note.author ?? "Staff"} · {formatNoteTime(note.created_at)}</span>
+                  {note.mine || canDeleteAny ? (
+                    <button type="button" onClick={() => void remove(note.id)} className="shrink-0 hover:text-rose-700 hover:underline">Remove</button>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </FormSection>
   );
 }
@@ -246,6 +355,7 @@ function EditorSheet({ library, allowDelete, onClose }: { library: AdminLibraryB
               originalLocality={library.locality ?? undefined}
               photos={<Photos libraryId={library.id} initial={library.library_images ?? []} disabled={saving} />}
             />
+            <StaffNotes libraryId={library.id} canDeleteAny={allowDelete} />
             {allowDelete ? (
               <div className="border-t border-border pt-5">
                 {confirmingDelete ? (

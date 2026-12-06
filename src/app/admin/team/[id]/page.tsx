@@ -19,6 +19,8 @@ function formatActionType(actionType: string) {
       return "Verification status changed";
     case "library_deleted":
       return "Library removed";
+    case "staff_note":
+      return "Added a note";
     default:
       return actionType.replace(/_/g, " ");
   }
