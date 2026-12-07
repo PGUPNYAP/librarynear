@@ -18,26 +18,82 @@ export type LibraryOpsFilters = {
   city?: string;
   locality?: string;
   localityId?: string;
+  missing?: string;
   verified?: string;
   sort?: string;
   page?: number;
   allowedLocalityIds?: string[];
 };
 
-/** Active localities in a city, A–Z, for the editor's locality filter. */
-export async function getCityLocalities(city: string) {
-  const { data, error } = await supabaseServer
-    .from("localities")
-    .select("id, name")
-    .eq("is_active", true)
-    .ilike("city", city)
-    .order("name", { ascending: true })
-    .range(0, 1999);
+/** A profile at or above this score counts as complete (the green badge). */
+export const COMPLETE_SCORE = 80;
+/** Libraries not reviewed by staff for this long need their fees and timings rechecked. */
+export const STALE_DAYS = 90;
+
+export function staleCutoffIso(now = Date.now()) {
+  return new Date(now - STALE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
+
+export const MISSING_FILTERS = [
+  { value: "incomplete", label: "Incomplete (score under 80)" },
+  { value: "phone", label: "No phone" },
+  { value: "fees", label: "No fees" },
+  { value: "photos", label: "No photos" },
+  { value: "timings", label: "No timings" },
+  { value: "pin", label: "No map pin" },
+  { value: "stale", label: `Not reviewed in ${STALE_DAYS}+ days` },
+] as const;
+
+export type LocalityOption = { id: string; name: string; city: string; complete: number; total: number };
+
+/**
+ * Localities for the filter, each with how many of its libraries are complete.
+ * Admins: every locality in the chosen city. Sales: only their assigned ones.
+ */
+export async function getLocalityOptions({ city, onlyIds }: { city?: string; onlyIds?: string[] }): Promise<LocalityOption[]> {
+  if (!city && !onlyIds) return [];
+  if (onlyIds && onlyIds.length === 0) return [];
+
+  let localityQuery = supabaseServer.from("localities").select("id, name, city").order("name", { ascending: true }).range(0, 1999);
+  if (onlyIds) localityQuery = localityQuery.in("id", onlyIds);
+  if (city) localityQuery = localityQuery.ilike("city", city);
+  if (!onlyIds) localityQuery = localityQuery.eq("is_active", true);
+  const { data: localityRows, error } = await localityQuery;
   if (error) {
     console.error("Failed to load localities:", error.message);
     return [];
   }
-  return (data ?? []) as Array<{ id: string; name: string }>;
+
+  // Count complete / total per locality. Paged because PostgREST returns at most 1000 rows.
+  const counts = new Map<string, { complete: number; total: number }>();
+  const PAGE = 1000;
+  for (let from = 0; from < 20_000; from += PAGE) {
+    let countQuery = supabaseServer
+      .from("library_branches")
+      .select("locality_id, profile_completeness_score")
+      .eq("is_active", true)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (city) countQuery = countQuery.eq("city", city);
+    if (onlyIds) countQuery = countQuery.in("locality_id", onlyIds);
+    const { data, error: countError } = await countQuery;
+    if (countError) {
+      console.error("Failed to count locality completeness:", countError.message);
+      break;
+    }
+    for (const row of (data ?? []) as Array<{ locality_id: string | null; profile_completeness_score: number | null }>) {
+      if (!row.locality_id) continue;
+      const entry = counts.get(row.locality_id) ?? { complete: 0, total: 0 };
+      entry.total += 1;
+      if ((row.profile_completeness_score ?? 0) >= COMPLETE_SCORE) entry.complete += 1;
+      counts.set(row.locality_id, entry);
+    }
+    if (!data || data.length < PAGE) break;
+  }
+
+  return ((localityRows ?? []) as Array<{ id: string; name: string; city: string }>)
+    .map((row) => ({ ...row, ...(counts.get(row.id) ?? { complete: 0, total: 0 }) }))
+    .filter((row) => row.total > 0);
 }
 
 export async function getLibraryOpsPage({
@@ -45,6 +101,7 @@ export async function getLibraryOpsPage({
   city,
   locality,
   localityId,
+  missing,
   verified,
   sort,
   page = 1,
@@ -88,6 +145,30 @@ export async function getLibraryOpsPage({
 
   if (localityId) {
     query = query.eq("locality_id", localityId);
+  }
+
+  switch (missing) {
+    case "phone":
+      query = query.or("phone_number.is.null,phone_number.eq.");
+      break;
+    case "timings":
+      query = query.or("opening_time.is.null,closing_time.is.null");
+      break;
+    case "pin":
+      query = query.or("latitude.is.null,longitude.is.null");
+      break;
+    case "photos":
+      query = query.is("library_images", null);
+      break;
+    case "fees":
+      query = query.is("library_fee_plans", null);
+      break;
+    case "stale":
+      query = query.or(`last_sales_reviewed_at.is.null,last_sales_reviewed_at.lt.${staleCutoffIso()}`);
+      break;
+    case "incomplete":
+      query = query.or(`profile_completeness_score.is.null,profile_completeness_score.lt.${COMPLETE_SCORE}`);
+      break;
   }
 
   if (allowedLocalityIds && allowedLocalityIds.length > 0) {

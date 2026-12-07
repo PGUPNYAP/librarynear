@@ -10,7 +10,8 @@ import {
 import { getCurrentActorUserId, logLibraryActivity } from "@/lib/library-activity";
 import { getLibraryMutationAccess, requireApprovedStaff } from "@/lib/staff-access";
 import { buildLibraryFeePlanInsertRows, normalizePlanDrafts } from "@/lib/library-plans";
-import { cleanLibraryForm, libraryToFormValues, validateLibraryForm, type FieldErrors, type LibraryFormValues } from "@/lib/library-form";
+import { cleanLibraryForm, hoursError, libraryToFormValues, phoneError, validateLibraryForm, type FieldErrors, type LibraryFormValues } from "@/lib/library-form";
+import { normalizeIndianPhone } from "@/lib/phone";
 import { findNearestMetro } from "@/lib/nearest-metro";
 import { resolveLocationInput } from "@/lib/server/resolve-location";
 import { canonicalMapLink } from "@/lib/maps-coordinates";
@@ -195,6 +196,59 @@ export async function updateLibraryBranch(
 
   const { data: fresh } = await supabaseServer.from("library_branches").select("updated_at").eq("id", id).maybeSingle();
   return { success: true, changedFields, updatedAt: fresh?.updated_at ?? null };
+}
+
+export type QuickUpdateInput =
+  | { field: "phone"; phone: string }
+  | { field: "timings"; mode: "set" | "24h" | "unknown"; opening: string; closing: string };
+
+export type QuickUpdateResult =
+  | { ok: true; phone_number?: string | null; opening_time?: string | null; closing_time?: string | null; score: number | null }
+  | { ok: false; error: string };
+
+/** Edit the phone or timings straight from the libraries table. */
+export async function quickUpdateLibrary(id: string, input: QuickUpdateInput): Promise<QuickUpdateResult> {
+  const staff = await getLibraryMutationAccess(id);
+  if (!staff) return { ok: false, error: "You can only edit libraries in your assigned localities." };
+
+  let patch: TablesUpdate<"library_branches">;
+  let changedFields: string[];
+  if (input?.field === "phone") {
+    const raw = String(input.phone ?? "").trim();
+    if (raw) {
+      const message = phoneError(raw);
+      if (message) return { ok: false, error: message };
+    }
+    patch = { phone_number: raw ? (normalizeIndianPhone(raw) ?? raw) : null };
+    changedFields = ["phone_number"];
+  } else if (input?.field === "timings") {
+    const mode = input.mode === "24h" || input.mode === "unknown" ? input.mode : "set";
+    const opening = String(input.opening ?? "");
+    const closing = String(input.closing ?? "");
+    const message = hoursError({ mode, opening, closing }, false);
+    if (message) return { ok: false, error: message };
+    patch =
+      mode === "24h"
+        ? { opening_time: "00:00", closing_time: "00:00" }
+        : mode === "unknown"
+          ? { opening_time: null, closing_time: null }
+          : { opening_time: opening, closing_time: closing };
+    changedFields = ["opening_time", "closing_time"];
+  } else {
+    return { ok: false, error: "Nothing to save." };
+  }
+
+  const previousTarget = await getLibraryCacheTarget(id);
+  const { error } = await supabaseServer.from("library_branches").update(patch).eq("id", id).eq("is_active", true);
+  if (error) {
+    console.error("quickUpdateLibrary failed:", error.message);
+    return { ok: false, error: "Couldn't save. Try again in a moment." };
+  }
+
+  const score = await refreshLibraryProfileCompletenessScore(id);
+  revalidateLibraryContent(previousTarget);
+  await logLibraryActivity({ libraryBranchId: id, actionType: "library_updated", changedFields, notes: "Edited from the libraries table." });
+  return { ok: true, ...patch, score } as QuickUpdateResult;
 }
 
 export async function deleteLibraryBranch(id: string) {

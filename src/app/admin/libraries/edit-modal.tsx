@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Edit3, ImagePlus, Loader2, StickyNote, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, Edit3, ImagePlus, Loader2, StickyNote, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import type { Tables } from "@/types/supabase";
 import { deleteLibraryBranch, updateLibraryBranch, type UpdateLibraryResult } from "./actions";
@@ -216,7 +216,7 @@ function StaffNotes({ libraryId, canDeleteAny }: { libraryId: string; canDeleteA
   );
 }
 
-function EditorSheet({ library, allowDelete, onClose }: { library: AdminLibraryBranch; allowDelete: boolean; onClose: () => void }) {
+function EditorSheet({ library, allowDelete, onClose, onNext }: { library: AdminLibraryBranch; allowDelete: boolean; onClose: () => void; onNext?: () => void }) {
   const router = useRouter();
   const activePlans = useMemo(() => (library.library_fee_plans ?? []).filter((plan) => plan.is_active !== false), [library.library_fee_plans]);
   const initial = useMemo(() => libraryToFormValues(library, activePlans.map((plan) => ({ ...plan, base_price: plan.base_price ?? plan.price }))), [activePlans, library]);
@@ -238,7 +238,7 @@ function EditorSheet({ library, allowDelete, onClose }: { library: AdminLibraryB
   }, [form.dirty, onClose]);
 
   const save = useCallback(
-    async (force = false) => {
+    async (force = false, andNext = false) => {
       if (savingRef.current) return;
       setFormError(null);
       if (!form.checkBeforeSubmit()) return;
@@ -259,7 +259,8 @@ function EditorSheet({ library, allowDelete, onClose }: { library: AdminLibraryB
         form.markSaved();
         setVersion(result.updatedAt);
         router.refresh();
-        onClose();
+        if (andNext && onNext) onNext();
+        else onClose();
         return;
       }
       if (result.conflict) {
@@ -269,7 +270,7 @@ function EditorSheet({ library, allowDelete, onClose }: { library: AdminLibraryB
       setFormError(result.error);
       if (result.fieldErrors) form.applyServerErrors(result.fieldErrors);
     },
-    [form, library.id, onClose, router, version],
+    [form, library.id, onClose, onNext, router, version],
   );
 
   // The handlers change on every keystroke; read the latest through a ref so the
@@ -392,10 +393,17 @@ function EditorSheet({ library, allowDelete, onClose }: { library: AdminLibraryB
               <p className="min-w-0 truncate text-xs text-muted-foreground" aria-live="polite">
                 {form.dirty ? `Changed: ${changeSummary}` : "Saving with no changes marks this library as reviewed."}
               </p>
-              <button type="button" onClick={() => void save()} disabled={saving || deleting} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-white disabled:opacity-60">
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                {saving ? "Saving" : "Save"}
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                {onNext ? (
+                  <button type="button" onClick={() => void save(false, true)} disabled={saving || deleting} title="Save, then open the next incomplete library on this page" className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-4 text-sm font-semibold text-black hover:border-black disabled:opacity-60">
+                    Save &amp; next <ChevronRight className="h-4 w-4" />
+                  </button>
+                ) : null}
+                <button type="button" onClick={() => void save()} disabled={saving || deleting} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-white disabled:opacity-60">
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                  {saving ? "Saving" : "Save"}
+                </button>
+              </div>
             </div>
           )}
         </footer>
@@ -404,15 +412,51 @@ function EditorSheet({ library, allowDelete, onClose }: { library: AdminLibraryB
   );
 }
 
+/**
+ * Lets "Save & next" in one row's editor open the next incomplete library on the page.
+ * `order` is every library id on the page in display order; `incomplete` are the ones to visit.
+ */
+type EditorQueueValue = { openId: string | null; setOpenId: (id: string | null) => void; nextAfter: (id: string) => string | null };
+const EditorQueueContext = createContext<EditorQueueValue | null>(null);
+
+export function EditorQueue({ order, incomplete, children }: { order: string[]; incomplete: string[]; children: React.ReactNode }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const value = useMemo<EditorQueueValue>(() => {
+    const todo = new Set(incomplete);
+    return {
+      openId,
+      setOpenId,
+      nextAfter: (id) => {
+        const start = order.indexOf(id);
+        for (let i = start + 1; i < order.length; i += 1) if (todo.has(order[i])) return order[i];
+        return null;
+      },
+    };
+  }, [incomplete, openId, order]);
+  return <EditorQueueContext.Provider value={value}>{children}</EditorQueueContext.Provider>;
+}
+
 export function EditLibraryModal({ library, allowDelete = false }: { library: AdminLibraryBranch; allowDelete?: boolean }) {
-  const [open, setOpen] = useState(false);
+  const queue = useContext(EditorQueueContext);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = queue ? queue.openId === library.id : localOpen;
+  const setOpen = (next: boolean) => (queue ? queue.setOpenId(next ? library.id : null) : setLocalOpen(next));
+  const nextId = queue && open ? queue.nextAfter(library.id) : null;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center justify-end text-xs font-medium text-primary hover:underline">
         <Edit3 className="mr-1 h-3.5 w-3.5" />
         Edit
       </button>
-      {open ? <EditorSheet key={library.updated_at ?? library.id} library={library} allowDelete={allowDelete} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <EditorSheet
+          key={library.updated_at ?? library.id}
+          library={library}
+          allowDelete={allowDelete}
+          onClose={() => setOpen(false)}
+          onNext={nextId ? () => queue?.setOpenId(nextId) : undefined}
+        />
+      ) : null}
     </>
   );
 }
