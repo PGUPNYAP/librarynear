@@ -1,16 +1,20 @@
-import { toTelHref, toWhatsAppHref } from "@/lib/phone";
+﻿import { toTelHref, toWhatsAppHref } from "@/lib/phone";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { EditLibraryModal } from "./edit-modal";
 import { VerificationStatusSelect } from "./verification-status-select";
-import { getLibraryOpsPage } from "@/lib/library-ops";
+import { getCityLocalities, getLibraryOpsPage } from "@/lib/library-ops";
+import { AutoSubmitFilterForm } from "./filter-form";
 import { requireApprovedStaff } from "@/lib/staff-access";
 import { getActiveCities } from "@/lib/cities-server";
 
-function buildPageHref(page: number, q?: string, city?: string, sort?: string, verified?: string) {
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function buildPageHref(page: number, q?: string, city?: string, sort?: string, verified?: string, locality?: string) {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
   if (city) params.set("city", city);
+  if (locality) params.set("locality", locality);
   if (sort) params.set("sort", sort);
   if (verified) params.set("verified", verified);
   params.set("page", String(page));
@@ -20,27 +24,33 @@ function buildPageHref(page: number, q?: string, city?: string, sort?: string, v
 export default async function AdminLibrariesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; city?: string; sort?: string; verified?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; city?: string; locality?: string; sort?: string; verified?: string; page?: string }>;
 }) {
   await requireApprovedStaff(["admin"]);
 
-  const { q, city, sort, verified, page } = await searchParams;
+  const { q, city, locality: rawLocality, sort, verified, page } = await searchParams;
   const currentPage = Math.max(1, Number(page ?? "1") || 1);
+  // Localities belong to a city, so the filter only applies with a city chosen.
+  const locality = city && rawLocality && UUID_PATTERN.test(rawLocality) ? rawLocality : undefined;
 
-  const { libraries, totalCount, pageSize, error } = await getLibraryOpsPage({
-    q,
-    city,
-    verified,
-    sort,
-    page: currentPage,
-  });
+  const [{ libraries, totalCount, pageSize, error }, cities, localities] = await Promise.all([
+    getLibraryOpsPage({
+      q,
+      city,
+      localityId: locality,
+      verified,
+      sort,
+      page: currentPage,
+    }),
+    getActiveCities(),
+    city ? getCityLocalities(city) : Promise.resolve([] as Array<{ id: string; name: string }>),
+  ]);
 
   if (error) {
     return <div className="p-8 text-red-500">Error loading libraries: {error.message}</div>;
   }
 
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const cities = await getActiveCities();
 
   return (
     <div className="p-8">
@@ -52,7 +62,7 @@ export default async function AdminLibrariesPage({
           </p>
         </div>
 
-        <form className="w-full md:w-auto flex flex-col sm:flex-row items-center gap-3">
+        <AutoSubmitFilterForm className="w-full md:w-auto flex flex-col sm:flex-row items-center gap-3">
           <div className="relative w-full sm:w-64">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <Search className="h-4 w-4 text-muted-foreground" />
@@ -80,6 +90,22 @@ export default async function AdminLibrariesPage({
           </select>
 
           <select
+            key={city || "none"}
+            name="locality"
+            defaultValue={locality || ""}
+            disabled={!city}
+            title={city ? undefined : "Pick a city first"}
+            className="w-full sm:w-44 py-2 px-3 border border-border rounded-lg text-sm bg-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary disabled:bg-muted/50 disabled:text-muted-foreground"
+          >
+            <option value="">{city ? "All localities" : "Pick a city first"}</option>
+            {localities.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+          </select>
+
+          <select
             name="sort"
             defaultValue={sort || ""}
             className="w-full sm:w-44 py-2 px-3 border border-border rounded-lg text-sm bg-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
@@ -101,7 +127,7 @@ export default async function AdminLibrariesPage({
           </select>
 
           <button type="submit" className="hidden" aria-hidden="true" />
-        </form>
+        </AutoSubmitFilterForm>
       </div>
 
       <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
@@ -201,16 +227,16 @@ export default async function AdminLibrariesPage({
 
       <div className="mt-6 flex items-center justify-between text-sm">
         <p className="text-muted-foreground">
-          Page {currentPage} of {totalPages} · {totalCount} libraries
+          Page {currentPage} of {totalPages} Â· {totalCount} libraries
         </p>
         <div className="flex items-center gap-2">
           {currentPage > 1 && (
-            <Link href={buildPageHref(currentPage - 1, q, city, sort, verified)} className="rounded-lg border border-border px-3 py-1.5 hover:bg-muted">
+            <Link href={buildPageHref(currentPage - 1, q, city, sort, verified, locality)} className="rounded-lg border border-border px-3 py-1.5 hover:bg-muted">
               Previous
             </Link>
           )}
           {currentPage < totalPages && (
-            <Link href={buildPageHref(currentPage + 1, q, city, sort, verified)} className="rounded-lg border border-border px-3 py-1.5 hover:bg-muted">
+            <Link href={buildPageHref(currentPage + 1, q, city, sort, verified, locality)} className="rounded-lg border border-border px-3 py-1.5 hover:bg-muted">
               Next
             </Link>
           )}

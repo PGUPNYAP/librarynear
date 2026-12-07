@@ -17,16 +17,34 @@ export type LibraryOpsFilters = {
   q?: string;
   city?: string;
   locality?: string;
+  localityId?: string;
   verified?: string;
   sort?: string;
   page?: number;
   allowedLocalityIds?: string[];
 };
 
+/** Active localities in a city, A–Z, for the editor's locality filter. */
+export async function getCityLocalities(city: string) {
+  const { data, error } = await supabaseServer
+    .from("localities")
+    .select("id, name")
+    .eq("is_active", true)
+    .ilike("city", city)
+    .order("name", { ascending: true })
+    .range(0, 1999);
+  if (error) {
+    console.error("Failed to load localities:", error.message);
+    return [];
+  }
+  return (data ?? []) as Array<{ id: string; name: string }>;
+}
+
 export async function getLibraryOpsPage({
   q,
   city,
   locality,
+  localityId,
   verified,
   sort,
   page = 1,
@@ -66,6 +84,10 @@ export async function getLibraryOpsPage({
 
   if (locality) {
     query = query.eq("locality", locality);
+  }
+
+  if (localityId) {
+    query = query.eq("locality_id", localityId);
   }
 
   if (allowedLocalityIds && allowedLocalityIds.length > 0) {
