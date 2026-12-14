@@ -28,7 +28,8 @@ export default async function QuickFillPage({ searchParams }: { searchParams: Pr
 
   let query = supabaseServer
     .from("library_branches")
-    .select("id, slug, city, display_name, locality, phone_number, map_link, opening_time, closing_time, amenities_text, total_seats, verification_status, focusx_library_id, library_fee_plans(plan_category, duration_key, seat_type, base_price, price, is_active)", { count: "exact" })
+    // Every column, so this page also works before the FocusX migration adds focusx_library_id.
+    .select("*, library_fee_plans(plan_category, duration_key, seat_type, base_price, price, is_active)", { count: "exact" })
     .eq("is_active", true)
     .or("opening_time.is.null,amenities_text.is.null")
     // Libraries with a phone number first: they can be filled from a call.
@@ -53,7 +54,7 @@ export default async function QuickFillPage({ searchParams }: { searchParams: Pr
         amenities_text: string | null;
         total_seats: number | null;
         verification_status: string | null;
-        focusx_library_id: string | null;
+        focusx_library_id?: string | null;
         library_fee_plans: Array<{ plan_category: string | null; duration_key: string | null; seat_type: string | null; base_price: number | null; price: number | null; is_active: boolean | null }> | null;
       }
     | undefined;
