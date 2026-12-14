@@ -39,6 +39,8 @@ Open <http://localhost:3000>.
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | prod | Rate limits shared across all server instances |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | prod | Error monitoring |
 | `CRON_SECRET` | prod | Protects `/api/cron/*` (Vercel sends it automatically) |
+| `LIBRARY_NEAR_SYNC_SECRET` | prod | Shared with FocusX (same name and value there). Lets FocusX tell us a library's plans changed |
+| `FOCUSX_URL` | optional | FocusX address the plans are read from (default `https://www.focusx.in`) |
 | `INDEXNOW_KEY` | prod | Instant Bing/Yandex indexing pings |
 | `BING_SITE_VERIFICATION` | prod | Bing Webmaster Tools verification |
 | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | optional | Product analytics |
@@ -54,6 +56,16 @@ Migrations live in `supabase/migrations` and are applied in filename order. The 
 - security fixes (fee plans and reviews can only be written by the server);
 - search learning (aliases, click popularity) and a geocode cache for place lookups;
 - anonymous weekly study-room totals per locality (`/study-room`).
+
+## Booking on FocusX
+
+A listing can be linked to its library on FocusX (`/admin/focusx`, admins only). Needs migration `20261214000000_focusx_booking.sql`, applied before the code is deployed.
+
+- FocusX owns the plans. We copy them into `library_fee_plans` (so cards, search and fee pages match) from `FOCUSX_URL/api/public/libraries`.
+- FocusX calls `/api/focusx/sync` when plans or approval change; `/api/cron/focusx-plans` re-reads everything nightly.
+- Day passes and odd lengths live in `library_branches.focusx_other_plans`, so they never become the "from" price.
+- `replace_library_fee_plans` skips linked listings, so staff and owner screens can't overwrite the copied plans.
+- If FocusX can't be read, nothing changes. If a library loses its approval or all its plans there, its prices stay and Book now goes.
 
 ## Search
 

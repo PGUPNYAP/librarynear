@@ -55,6 +55,10 @@ export type Database = {
           last_verification_updated_by?: string | null;
           source_submission_id?: string | null;
           locality_id?: string | null;
+          focusx_library_id?: string | null;
+          focusx_synced_at?: string | null;
+          focusx_plans_hash?: string | null;
+          focusx_other_plans?: Json | null;
         };
         Insert: Partial<Database["public"]["Tables"]["library_branches"]["Row"]> & {
           slug: string;
@@ -76,6 +80,7 @@ export type Database = {
           plan_type: string | null;
           plan_category?: string | null;
           duration_key?: string | null;
+          focusx_plan_id?: string | null;
           duration_label: string | null;
           price: number;
           base_price?: number | null;

@@ -70,6 +70,9 @@ export async function updateLibraryBranch(
     .map((plan) => ({ ...plan, base_price: plan.base_price ?? plan.price }));
   const baseline = libraryToFormValues(existingLibrary, activePlans);
 
+  // Linked to FocusX: its fees are changed there, so whatever the form holds is ignored.
+  if (existingLibrary.focusx_library_id) values = { ...values, plans: baseline.plans };
+
   const fieldErrors = validateLibraryForm(values, { mode: "staff", baseline });
   if (Object.keys(fieldErrors).length > 0) {
     return { success: false, error: CHECK_FIELDS, fieldErrors };
@@ -153,7 +156,7 @@ export async function updateLibraryBranch(
 
   const nextPlanRows = buildLibraryFeePlanInsertRows(clean.plans, id);
   const currentPlanRows = buildLibraryFeePlanInsertRows(normalizePlanDrafts(activePlans), id);
-  const plansChanged = JSON.stringify(nextPlanRows) !== JSON.stringify(currentPlanRows);
+  const plansChanged = !existingLibrary.focusx_library_id && JSON.stringify(nextPlanRows) !== JSON.stringify(currentPlanRows);
   if (plansChanged) changedFields.push("fee_plans");
 
   const fields = {

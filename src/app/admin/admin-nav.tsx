@@ -2,13 +2,14 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Building2, ClipboardCheck, Loader2, MapPinned, Search, UserRoundCog, Users, Zap } from "lucide-react";
+import { BarChart3, Building2, CalendarCheck, ClipboardCheck, Loader2, MapPinned, Search, UserRoundCog, Users, Zap } from "lucide-react";
 
 const ITEMS = [
   { href: "/admin", label: "Leads Inbox", icon: Users },
   { href: "/admin/libraries", label: "Libraries Editor", icon: Building2 },
   { href: "/sales/quick-fill", label: "Quick fill", icon: Zap },
   { href: "/admin/owner-submissions", label: "Owner Submissions", icon: ClipboardCheck },
+  { href: "/admin/focusx", label: "FocusX booking", icon: CalendarCheck },
   { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/admin/assignments", label: "Assignments", icon: MapPinned },
   { href: "/admin/search", label: "Search learning", icon: Search },

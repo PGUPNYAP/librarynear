@@ -21,10 +21,12 @@ type Props = {
     verified: boolean;
   };
   phoneHref: string | null;
+  /** Linked to FocusX: fees are changed there. */
+  feesOnFocusx: boolean;
 };
 
 /** One screen: fill what you learn on the call, then Save & next. Blank means "didn't find out". */
-export function QuickFillForm({ libraryId, nextHref, amenityOptions, initial, phoneHref }: Props) {
+export function QuickFillForm({ libraryId, nextHref, amenityOptions, initial, phoneHref, feesOnFocusx }: Props) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const saving_ = useRef(false);
@@ -100,6 +102,7 @@ export function QuickFillForm({ libraryId, nextHref, amenityOptions, initial, ph
         }}
       />
 
+      {feesOnFocusx ? <p className="text-sm text-muted-foreground">Fees come from FocusX, so they can&apos;t be changed here.</p> : (
       <div className="grid grid-cols-2 gap-3">
         <Field name="unreservedFee" label="Monthly, unreserved (₹)" error={errors.unreservedFee}>
           <input id="f-unreservedFee" value={unreservedFee} onChange={(event) => { setUnreservedFee(event.target.value.replace(/[^\d]/g, "")); clear("unreservedFee"); }} inputMode="numeric" placeholder="2000" aria-invalid={Boolean(errors.unreservedFee)} className={inputClass} />
@@ -108,6 +111,7 @@ export function QuickFillForm({ libraryId, nextHref, amenityOptions, initial, ph
           <input id="f-reservedFee" value={reservedFee} onChange={(event) => { setReservedFee(event.target.value.replace(/[^\d]/g, "")); clear("reservedFee"); }} inputMode="numeric" placeholder="2500" aria-invalid={Boolean(errors.reservedFee)} className={inputClass} />
         </Field>
       </div>
+      )}
 
       <AmenityChips options={amenityOptions} selected={amenities} onChange={setAmenities} />
 

@@ -14,6 +14,8 @@ import type { Metadata } from "next";
 import { FeePlansList } from "@/components/fee-plans-list";
 import { AmenitiesGrid } from "@/components/amenities-grid";
 import { MapEmbed } from "@/components/map-embed";
+import { FocusxPlans, type BookablePlan } from "@/components/focusx-plans";
+import type { FocusxOtherPlan } from "@/lib/focusx-plans";
 import { LibraryDetailActions } from "@/components/library-detail-actions";
 import { LibraryPhotoGallery } from "@/components/library-photo-gallery";
 import { getSiteUrl } from "@/lib/site-url";
@@ -63,7 +65,11 @@ type LibraryDetailData = Pick<
 > & {
   library_fee_plans: FeePlan[] | null;
   library_images: LibraryImage[] | null;
+  booking: Booking | null;
 };
+
+/** Set when the library is linked to FocusX and can be booked there. */
+type Booking = { focusxLibraryId: string; plans: BookablePlan[] };
 
 const LIBRARY_DETAIL_SELECT = `
   id,
@@ -256,16 +262,53 @@ function normalizeLibraryDetail(data: LibraryDetailData): LibraryDetailData {
   };
 }
 
-async function getLibraryDetailData(slug: string): Promise<LibraryDetailData | null> {
+async function getBooking(slug: string): Promise<Booking | null> {
   const { data, error } = await supabaseServer
     .from("library_branches")
-    .select(LIBRARY_DETAIL_SELECT)
+    .select("focusx_library_id, focusx_other_plans, library_fee_plans(focusx_plan_id, duration_key, duration_label, seat_type, hours_per_day, price, base_price, sort_order)")
     .eq("slug", slug)
     .eq("is_active", true)
-    .single();
+    .not("focusx_library_id", "is", null)
+    .maybeSingle();
+  // Before the FocusX migration the column doesn't exist (42703) and nothing is bookable. Any other
+  // failure must not be cached for a month as "not bookable", so the last good page stays up instead.
+  if (error && error.code !== "42703") throw new Error(error.message);
+  if (!data) return null;
+
+  const row = data as unknown as {
+    focusx_library_id: string;
+    focusx_other_plans: FocusxOtherPlan[] | null;
+    library_fee_plans: Array<Omit<FocusxOtherPlan, "focusx_plan_id"> & { focusx_plan_id: string | null; duration_key: string; sort_order: number | null }>;
+  };
+  const plans = [...row.library_fee_plans.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)), ...(row.focusx_other_plans ?? [])].flatMap((plan) =>
+    plan.focusx_plan_id
+      ? [{
+          focusxPlanId: plan.focusx_plan_id,
+          // "3 months" rather than the site's "Quarterly": clearer next to 1, 6 and 12 months.
+          duration: "duration_key" in plan ? plan.duration_key.replace(/^(\d+)_month$/, (_, months) => (months === "1" ? "1 month" : `${months} months`)) : plan.duration_label,
+          reserved: plan.seat_type === "reserved",
+          hoursPerDay: plan.hours_per_day,
+          price: plan.price,
+          basePrice: plan.base_price,
+        }]
+      : [],
+  );
+  return plans.length > 0 ? { focusxLibraryId: row.focusx_library_id, plans } : null;
+}
+
+async function getLibraryDetailData(slug: string): Promise<LibraryDetailData | null> {
+  const [{ data, error }, booking] = await Promise.all([
+    supabaseServer
+      .from("library_branches")
+      .select(LIBRARY_DETAIL_SELECT)
+      .eq("slug", slug)
+      .eq("is_active", true)
+      .single(),
+    getBooking(slug),
+  ]);
 
   if (error || !data) return null;
-  return normalizeLibraryDetail(data as LibraryDetailData);
+  return { ...normalizeLibraryDetail(data as unknown as LibraryDetailData), booking };
 }
 
 const getCachedLibraryDetailData = unstable_cache(
@@ -626,6 +669,12 @@ export default async function LibraryDetailPage({ params }: PageProps) {
             locality={lib.locality}
             city={lib.city}
           />
+          {/* On phones the plans sit far below the photos and reviews. */}
+          {lib.booking ? (
+            <a href="#plans" className="flex min-h-12 w-full items-center md:w-auto justify-center rounded-lg bg-primary px-4 text-base font-semibold text-white lg:hidden">
+              Book now{priceRange ? `, from ₹${priceRange.min.toLocaleString("en-IN")}` : ""}
+            </a>
+          ) : null}
         </div>
       </div>
 
@@ -822,7 +871,14 @@ export default async function LibraryDetailPage({ params }: PageProps) {
         <div>
           <Card className="sticky top-28 border border-border/80 shadow-sm rounded-2xl overflow-hidden">
             <CardContent className="p-6">
-              <FeePlansList feePlans={feePlans} />
+              {lib.booking ? (
+                <>
+                  <FocusxPlans focusxUrl={process.env.FOCUSX_URL || "https://www.focusx.in"} focusxLibraryId={lib.booking.focusxLibraryId} slug={lib.slug} plans={lib.booking.plans} />
+                  <h2 className="mb-3 border-t border-border pt-5 text-lg font-bold text-black">Have a question first?</h2>
+                </>
+              ) : (
+                <FeePlansList feePlans={feePlans} />
+              )}
               <EnquiryForm
                 libraryBranchId={lib.id}
                 phoneNumber={lib.phone_number}

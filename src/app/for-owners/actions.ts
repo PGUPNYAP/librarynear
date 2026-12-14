@@ -283,6 +283,17 @@ export async function updateOwnerSubmissionPlans(
     return { ok: false, error: "We couldn't find this listing on your account." };
   }
 
+  if (submission.submitted_library_branch_id) {
+    const { data: branch } = await supabaseServer
+      .from("library_branches")
+      .select("focusx_library_id")
+      .eq("id", submission.submitted_library_branch_id)
+      .maybeSingle();
+    if (branch?.focusx_library_id) {
+      return { ok: false, error: "This library takes bookings on FocusX. Change its plans in your FocusX dashboard and they update here by themselves." };
+    }
+  }
+
   const { error } = await supabaseServer
     .from("owner_library_submissions")
     .update({

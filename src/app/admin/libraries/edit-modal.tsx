@@ -350,6 +350,7 @@ function EditorSheet({ library, allowDelete, onClose, onNext }: { library: Admin
             {formError ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-900">{formError}</div> : null}
             <ErrorSummary errors={form.allErrors} visible={form.submitted} />
             <LibraryFormFields
+              feesOnFocusx={Boolean(library.focusx_library_id)}
               form={form}
               mode="staff"
               showMetroOverride

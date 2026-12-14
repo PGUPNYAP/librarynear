@@ -56,6 +56,7 @@ export async function quickFillLibrary(libraryId: string, input: QuickFillInput)
         total_seats: number | null;
         phone_number: string | null;
         verification_status: string | null;
+        focusx_library_id?: string | null;
         library_fee_plans: Array<Record<string, unknown> & { is_active: boolean | null }> | null;
       })
     | null;
@@ -107,8 +108,10 @@ export async function quickFillLibrary(libraryId: string, input: QuickFillInput)
   const existing = normalizePlanDrafts((library.library_fee_plans ?? []).filter((plan) => plan.is_active !== false));
   const currentFee = (seat: "unreserved" | "reserved") =>
     existing.find((plan) => plan.plan_category === "regular" && plan.duration_key === "1_month" && plan.seat_type === seat)?.base_price ?? null;
-  const unreserved = parseFee(input.unreservedFee);
-  const reserved = parseFee(input.reservedFee);
+  // Linked to FocusX: fees are changed there.
+  const feesLocked = Boolean(library.focusx_library_id);
+  const unreserved = feesLocked ? null : parseFee(input.unreservedFee);
+  const reserved = feesLocked ? null : parseFee(input.reservedFee);
   const unreservedNew = unreserved !== null && unreserved !== currentFee("unreserved");
   const reservedNew = reserved !== null && reserved !== currentFee("reserved");
   let plans: ReturnType<typeof buildLibraryFeePlanInsertRows> | null = null;
