@@ -11,7 +11,35 @@ type LibraryImage = Tables<"library_images">;
 export type AdminLibraryBranch = Tables<"library_branches"> & {
   library_fee_plans?: FeePlan[];
   library_images?: LibraryImage[];
+  /** The newest staff note; null when there is none, undefined when notes couldn't be read. */
+  latest_note?: NotePreview | null;
 };
+
+export type NotePreview = { body: string; created_at: string; author: string | null; count: number };
+
+/** The newest staff note of each library on the page, and how many it has. */
+async function getLatestNotes(libraryIds: string[]): Promise<Map<string, NotePreview> | null> {
+  const latest = new Map<string, NotePreview>();
+  if (libraryIds.length === 0) return latest;
+  const { data, error } = await supabaseServer
+    .from("library_activity_logs")
+    .select("library_branch_id, notes, created_at, profiles:actor_user_id(full_name, email)")
+    .in("library_branch_id", libraryIds)
+    .eq("action_type", "staff_note")
+    .order("created_at", { ascending: false })
+    .limit(1000);
+  if (error) {
+    console.error("Failed to load latest notes:", error.message);
+    return null;
+  }
+  type Row = { library_branch_id: string; notes: string | null; created_at: string; profiles: { full_name: string | null; email: string | null } | null };
+  for (const row of (data ?? []) as unknown as Row[]) {
+    const newest = latest.get(row.library_branch_id);
+    if (newest) newest.count += 1;
+    else latest.set(row.library_branch_id, { body: row.notes ?? "", created_at: row.created_at, author: row.profiles?.full_name || row.profiles?.email || null, count: 1 });
+  }
+  return latest;
+}
 
 export type LibraryOpsFilters = {
   q?: string;
@@ -198,8 +226,11 @@ export async function getLibraryOpsPage({
 
   const { data, count, error } = await query;
 
-  const libraries = ((data ?? []) as AdminLibraryBranch[]).map((library) => ({
+  const rows = (data ?? []) as AdminLibraryBranch[];
+  const notes = await getLatestNotes(rows.map((library) => library.id));
+  const libraries = rows.map((library) => ({
     ...library,
+    latest_note: notes ? (notes.get(library.id) ?? null) : undefined,
     profile_completeness_score: calculateLibraryProfileCompleteness(library),
   }));
 

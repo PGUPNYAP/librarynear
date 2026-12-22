@@ -4,6 +4,7 @@ import { EditLibraryModal, EditorQueue } from "./edit-modal";
 import { VerificationStatusSelect } from "./verification-status-select";
 import { AutoSubmitFilterForm } from "./filter-form";
 import { InlinePhoneCell, InlineTimingsCell } from "./inline-cells";
+import { NotesCell } from "./notes-cell";
 import { getMissingProfileItems } from "@/lib/library-profile-score";
 import { COMPLETE_SCORE, MISSING_FILTERS, STALE_DAYS, type AdminLibraryBranch, type LocalityOption } from "@/lib/library-ops";
 
@@ -26,6 +27,16 @@ function buildHref(basePath: string, filters: LibraryOpsFiltersState, page: numb
   for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
   params.set("page", String(page));
   return `${basePath}?${params.toString()}`;
+}
+
+function LastEdited({ at }: { at: string | null }) {
+  if (!at) return <>-</>;
+  const date = new Date(at);
+  return (
+    <time dateTime={at} title={date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}>
+      {date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
+    </time>
+  );
 }
 
 function StaleBadge({ reviewedAt, now }: { reviewedAt: string | null; now: number }) {
@@ -189,13 +200,15 @@ export function LibraryOpsView({
                   <th className="px-6 py-4">Timings</th>
                   <th className="px-6 py-4 text-center" title="Hover a score to see what's missing">Score</th>
                   <th className="px-6 py-4">Verified</th>
+                  <th className="px-6 py-4" title="Only admins and sales can see these">Notes</th>
+                  <th className="px-6 py-4">Last edited</th>
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {libraries.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">
+                    <td colSpan={10} className="px-6 py-12 text-center text-muted-foreground">
                       No libraries match these filters.
                     </td>
                   </tr>
@@ -222,6 +235,10 @@ export function LibraryOpsView({
                       <td className="px-6 py-4">
                         <VerificationStatusSelect id={lib.id} value={lib.verification_status === "verified" ? "verified" : "unverified"} />
                       </td>
+                      <td className="px-6 py-4">
+                        <NotesCell key={lib.id} libraryId={lib.id} libraryName={lib.display_name} latest={lib.latest_note} canDeleteAny={allowDelete} />
+                      </td>
+                      <td className="px-6 py-4 text-muted-foreground"><LastEdited at={lib.updated_at} /></td>
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-end gap-4">
                           <EditLibraryModal library={lib} allowDelete={allowDelete} />
