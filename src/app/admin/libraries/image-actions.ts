@@ -8,12 +8,14 @@ import {
   revalidateLibraryContent,
 } from "@/lib/revalidate-library-content";
 import { requireApprovedStaff, requireLibraryMutationAccess } from "@/lib/staff-access";
+import { EDIT_ON_FOCUSX, isFocusxListing } from "@/lib/focusx";
 import { uploadImageKitFile } from "@/lib/server/imagekit";
 
 type LibraryImage = Tables<"library_images">;
 
 export async function uploadLibraryImage(libraryId: string, formData: FormData) {
   await requireLibraryMutationAccess(libraryId);
+  if (await isFocusxListing(libraryId)) return { success: false, error: EDIT_ON_FOCUSX };
   const file = formData.get("file");
   if (!(file instanceof File)) return { success: false, error: "No file provided" };
 
@@ -69,6 +71,7 @@ export async function deleteLibraryImage(imageId: string) {
   }
 
   await requireLibraryMutationAccess(imageRecord.library_branch_id);
+  if (await isFocusxListing(imageRecord.library_branch_id)) return { success: false, error: EDIT_ON_FOCUSX };
 
   const { error } = await supabaseServer.from("library_images").delete().eq("id", imageId);
   

@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { FormSubmitButton } from "@/components/form-submit-button";
-import { fetchFocusxLibraries } from "@/lib/focusx";
+import { fetchFocusxLibraries, prepareListing } from "@/lib/focusx";
 import { distinctiveWord, type FocusxLibrary } from "@/lib/focusx-plans";
 import { normalizeIndianPhone } from "@/lib/phone";
 import { citySlug } from "@/lib/places";
 import { requireApprovedStaff } from "@/lib/staff-access";
 import { supabaseServer } from "@/lib/supabase-server";
-import { linkFocusxLibrary, unlinkFocusxLibrary } from "./actions";
+import { createFocusxListing, linkFocusxLibrary, unlinkFocusxLibrary } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +56,10 @@ export default async function FocusxPage() {
   const linked = (linkedResult.data ?? []) as unknown as LinkedBranch[];
   const linkedIds = new Set(linked.map((branch) => branch.focusx_library_id));
   const waiting = await Promise.all(
-    (libraries ?? []).filter((library) => !linkedIds.has(library.id)).map(async (library) => ({ library, suggestions: await suggest(library) })),
+    (libraries ?? []).filter((library) => !linkedIds.has(library.id)).map(async (library) => {
+      const [suggestions, listing] = await Promise.all([suggest(library), prepareListing(library).catch(() => null)]);
+      return { library, suggestions, missing: listing?.status === "incomplete" ? listing.missing : [] };
+    }),
   );
 
   return (
@@ -64,8 +67,9 @@ export default async function FocusxPage() {
       <div>
         <h1 className="mb-1 text-2xl font-bold text-black">FocusX booking</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Link a listing to its library on FocusX. Its FocusX plans then replace the fees on the listing, each with a Book now
-          button, and stay up to date by themselves. From then on, fees are changed on FocusX only.
+          Libraries approved on FocusX get a page here by themselves, with their details, photos and plans. A library waits below
+          only when FocusX is missing something, or when a listing here may already be the same library. Replacing a listing keeps
+          its web address, ratings and reviews. From then on it is edited on FocusX only.
         </p>
       </div>
 
@@ -81,10 +85,10 @@ export default async function FocusxPage() {
       ) : null}
 
       <section className="rounded-xl border border-border bg-white p-6">
-        <h2 className="mb-4 text-lg font-bold text-black">Not linked yet ({waiting.length})</h2>
-        {waiting.length === 0 ? <p className="text-sm text-muted-foreground">Every FocusX library is linked.</p> : null}
+        <h2 className="mb-4 text-lg font-bold text-black">Waiting ({waiting.length})</h2>
+        {waiting.length === 0 ? <p className="text-sm text-muted-foreground">Every FocusX library is listed.</p> : null}
         <ul className="divide-y divide-border">
-          {waiting.map(({ library, suggestions }) => (
+          {waiting.map(({ library, suggestions, missing }) => (
             <li key={library.id} className="space-y-3 py-5 first:pt-0 last:pb-0">
               <div>
                 <p className="font-semibold text-black">{library.name}</p>
@@ -92,10 +96,16 @@ export default async function FocusxPage() {
                   {library.address || place(library)} · {library.plans.length} {library.plans.length === 1 ? "plan" : "plans"}
                 </p>
               </div>
-              {library.plans.length === 0 ? (
-                <p className="text-sm text-muted-foreground">It has no plans on FocusX yet. It can be linked once the librarian adds them.</p>
+              {missing.length > 0 ? (
+                <p className="text-sm text-amber-800">For its own page, add this on FocusX: {missing.join(", ")}.</p>
               ) : (
-                <>
+                <form action={createFocusxListing}>
+                  <input type="hidden" name="focusx_id" value={library.id} />
+                  <FormSubmitButton className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white" pendingLabel="Creating...">
+                    {suggestions.length ? "None of these, create a new listing" : "Create its listing"}
+                  </FormSubmitButton>
+                </form>
+              )}
                   {suggestions.map((branch) => (
                     <form key={branch.id} action={linkFocusxLibrary} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2 text-sm">
                       <input type="hidden" name="focusx_id" value={library.id} />
@@ -107,8 +117,8 @@ export default async function FocusxPage() {
                         {branch.samePhone ? <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">Same phone</span> : null}
                         <span className="block text-xs text-muted-foreground">{branch.full_address || place(branch)}</span>
                       </span>
-                      <FormSubmitButton className="rounded-md bg-black px-4 py-2 text-sm font-medium text-white" pendingLabel="Linking...">
-                        Link this listing
+                      <FormSubmitButton className="rounded-md bg-black px-4 py-2 text-sm font-medium text-white" pendingLabel="Replacing...">
+                        Replace this listing
                       </FormSubmitButton>
                     </form>
                   ))}
@@ -117,24 +127,17 @@ export default async function FocusxPage() {
                     <input
                       name="listing"
                       required
-                      placeholder={suggestions.length ? "Or paste another LibraryNear link" : "No match found. Paste its LibraryNear link"}
+                      placeholder={suggestions.length ? "Or paste another LibraryNear link" : "Already listed? Paste its LibraryNear link"}
                       aria-label={`LibraryNear link for ${library.name}`}
                       className="min-w-0 flex-1 rounded-md border border-border px-3 py-2 text-sm"
                     />
-                    <FormSubmitButton className="rounded-md border border-border bg-white px-4 py-2 text-sm font-medium text-black hover:bg-muted" pendingLabel="Linking...">
-                      Link
+                    <FormSubmitButton className="rounded-md border border-border bg-white px-4 py-2 text-sm font-medium text-black hover:bg-muted" pendingLabel="Replacing...">
+                      Replace
                     </FormSubmitButton>
                   </form>
-                </>
-              )}
             </li>
           ))}
         </ul>
-        {waiting.length ? (
-          <p className="mt-5 text-xs text-muted-foreground">
-            Not on LibraryNear at all? Add it with the <Link href="/for-owners" className="font-semibold text-primary hover:underline">owner form</Link>, approve it in Owner Submissions, then link it here.
-          </p>
-        ) : null}
       </section>
 
       <section className="rounded-xl border border-border bg-white p-6">

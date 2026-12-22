@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { syncAllFocusxLibraries } from "@/lib/focusx";
 
 /**
- * Nightly (Vercel Cron, see vercel.json): re-read the plans of every library linked to
- * FocusX, in case an update was missed. Protected by CRON_SECRET.
+ * Nightly (Vercel Cron, see vercel.json): re-read every FocusX library, in case an update
+ * was missed, and list new ones. Protected by CRON_SECRET.
  */
 export const dynamic = "force-dynamic";
 

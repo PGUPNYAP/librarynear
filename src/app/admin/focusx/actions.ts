@@ -1,8 +1,7 @@
 "use server";
 
 import { redirectWithError, redirectWithNotice } from "@/lib/flash";
-import { fetchFocusxLibraries, saveFocusxPlans } from "@/lib/focusx";
-import { mapFocusxPlans } from "@/lib/focusx-plans";
+import { fetchFocusxLibraries, publishFocusxLibrary, saveFocusxLibrary } from "@/lib/focusx";
 import { logLibraryActivity } from "@/lib/library-activity";
 import { getLibraryCacheTarget, revalidateLibraryContent } from "@/lib/revalidate-library-content";
 import { requireApprovedStaff } from "@/lib/staff-access";
@@ -38,39 +37,59 @@ export async function linkFocusxLibrary(formData: FormData): Promise<void> {
   const library = await fetchFocusxLibraries(focusxId).then((list) => list.find((item) => item.id === focusxId)).catch(() => null);
   if (library === null) redirectWithError(PAGE, "FocusX didn't answer. Try again in a moment.");
   if (!library) redirectWithError(PAGE, "This library isn't approved on FocusX.");
-  const { monthly, other } = mapFocusxPlans(library.plans);
-  if (monthly.length + other.length === 0) redirectWithError(PAGE, `${library.name} has no plans on FocusX yet, so there is nothing to book.`);
 
   // The unique index stops one FocusX library being linked to two listings.
   const { data: linked, error } = await supabaseServer
     .from("library_branches")
-    .update({ focusx_library_id: focusxId, focusx_plans_hash: null, focusx_synced_at: null })
+    .update({ focusx_library_id: focusxId, focusx_plans_hash: null, focusx_synced_at: null, focusx_map_url: null, focusx_details_at: null, focusx_previous: null })
     .eq("id", branch.id)
     .is("focusx_library_id", null)
     .select("id");
   if (error?.code === "23505") redirectWithError(PAGE, `${library.name} is already linked to another listing.`);
   if (error || !linked?.length) redirectWithError(PAGE, "The link wasn't saved. Try again in a moment.");
 
-  const saved = await saveFocusxPlans(branch.id, focusxId, library, readAt).catch((cause) => {
+  const saved = await saveFocusxLibrary(branch.id, focusxId, library, readAt).catch((cause) => {
     console.error("First FocusX sync failed:", cause);
     return null;
   });
   if (!saved) {
     await supabaseServer.from("library_branches").update({ focusx_library_id: null }).eq("id", branch.id);
-    redirectWithError(PAGE, "The plans couldn't be copied, so nothing was linked. Try again.");
+    redirectWithError(PAGE, "FocusX's details couldn't be copied. Try again in a moment.");
   }
 
   await logLibraryActivity({
     libraryBranchId: branch.id,
     actionType: "focusx_linked",
-    changedFields: ["focusx_library_id", "fee_plans"],
+    changedFields: ["focusx_library_id"],
     notes: `Linked to ${library.name} on FocusX.`,
   });
-  const count = monthly.length + other.length;
-  redirectWithNotice(PAGE, `${branch.display_name} is linked. ${count} ${count === 1 ? "plan" : "plans"} can now be booked.`);
+  redirectWithNotice(PAGE, `${branch.display_name} now shows FocusX's details, photos and plans.`);
 }
 
-/** The copied prices stay and can be edited here again; the Book now links go. */
+/** Staff looked at the similar listings and none is this library: give it its own page. */
+export async function createFocusxListing(formData: FormData): Promise<void> {
+  await requireApprovedStaff(["admin"]);
+  const focusxId = String(formData.get("focusx_id") ?? "").trim();
+  if (!UUID.test(focusxId)) redirectWithError(PAGE, "We couldn't find that library.");
+
+  const readAt = new Date();
+  const result = await fetchFocusxLibraries(focusxId)
+    .then((list) => {
+      const library = list.find((item) => item.id === focusxId);
+      return library ? publishFocusxLibrary(library, readAt, true) : undefined;
+    })
+    .catch((cause) => {
+      console.error("FocusX listing not created:", cause);
+      return null;
+    });
+  if (result === null) redirectWithError(PAGE, "The listing wasn't created. Try again in a moment.");
+  if (!result) redirectWithError(PAGE, "This library isn't approved on FocusX.");
+  if (result.status === "incomplete") redirectWithError(PAGE, `Add this on FocusX first: ${result.missing.join(", ")}.`);
+  if (result.status === "already_listed") redirectWithNotice(PAGE, "This library already has its listing.");
+  redirectWithNotice(PAGE, "The listing is live.");
+}
+
+/** What was copied stays and can be edited here again; the Book now links go. */
 export async function unlinkFocusxLibrary(formData: FormData): Promise<void> {
   await requireApprovedStaff(["admin"]);
   const branchId = String(formData.get("branch_id") ?? "");
@@ -78,12 +97,12 @@ export async function unlinkFocusxLibrary(formData: FormData): Promise<void> {
 
   const { error } = await supabaseServer
     .from("library_branches")
-    .update({ focusx_library_id: null, focusx_plans_hash: null, focusx_synced_at: null, focusx_other_plans: null })
+    .update({ focusx_library_id: null, focusx_plans_hash: null, focusx_synced_at: null, focusx_other_plans: null, focusx_map_url: null, focusx_details_at: null })
     .eq("id", branchId);
   if (error) redirectWithError(PAGE, "It wasn't unlinked. Try again in a moment.");
   await supabaseServer.from("library_fee_plans").update({ focusx_plan_id: null }).eq("library_branch_id", branchId);
 
   revalidateLibraryContent(await getLibraryCacheTarget(branchId));
   await logLibraryActivity({ libraryBranchId: branchId, actionType: "focusx_unlinked", changedFields: ["focusx_library_id"] });
-  redirectWithNotice(PAGE, "Unlinked. Its fees can be edited here again.");
+  redirectWithNotice(PAGE, "Unlinked. It can be edited here again.");
 }

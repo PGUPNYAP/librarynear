@@ -7,6 +7,7 @@ import { getLibraryCacheTarget, revalidateLibraryContent } from "@/lib/revalidat
 import { refreshLibraryProfileCompletenessScore } from "@/lib/library-profile-score-server";
 import { buildLibraryFeePlanInsertRows, normalizePlanDrafts, type LibraryPlanDraft } from "@/lib/library-plans";
 import { feeError, hoursError, phoneError, seatsError, type HoursMode } from "@/lib/library-form";
+import { EDIT_ON_FOCUSX } from "@/lib/focusx";
 import { normalizeIndianPhone } from "@/lib/phone";
 
 export type QuickFillInput = {
@@ -61,6 +62,7 @@ export async function quickFillLibrary(libraryId: string, input: QuickFillInput)
       })
     | null;
   if (!library || library.is_active === false) return { ok: false, error: "This library has been removed. Skip to the next one." };
+  if (library.focusx_library_id) return { ok: false, error: EDIT_ON_FOCUSX };
 
   const fields: Record<string, unknown> = {};
   const changed: string[] = [];
@@ -108,10 +110,8 @@ export async function quickFillLibrary(libraryId: string, input: QuickFillInput)
   const existing = normalizePlanDrafts((library.library_fee_plans ?? []).filter((plan) => plan.is_active !== false));
   const currentFee = (seat: "unreserved" | "reserved") =>
     existing.find((plan) => plan.plan_category === "regular" && plan.duration_key === "1_month" && plan.seat_type === seat)?.base_price ?? null;
-  // Linked to FocusX: fees are changed there.
-  const feesLocked = Boolean(library.focusx_library_id);
-  const unreserved = feesLocked ? null : parseFee(input.unreservedFee);
-  const reserved = feesLocked ? null : parseFee(input.reservedFee);
+  const unreserved = parseFee(input.unreservedFee);
+  const reserved = parseFee(input.reservedFee);
   const unreservedNew = unreserved !== null && unreserved !== currentFee("unreserved");
   const reservedNew = reserved !== null && reserved !== currentFee("reserved");
   let plans: ReturnType<typeof buildLibraryFeePlanInsertRows> | null = null;

@@ -230,6 +230,8 @@ function EditorSheet({ library, allowDelete, onClose, onNext }: { library: Admin
   const [conflict, setConflict] = useState<string | null>(null);
   const savingRef = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
+  // FocusX owns these listings: only notes and removal are left here.
+  const onFocusx = Boolean(library.focusx_library_id);
 
   const requestClose = useCallback(() => {
     if (savingRef.current) return;
@@ -239,7 +241,7 @@ function EditorSheet({ library, allowDelete, onClose, onNext }: { library: Admin
 
   const save = useCallback(
     async (force = false, andNext = false) => {
-      if (savingRef.current) return;
+      if (savingRef.current || onFocusx) return;
       setFormError(null);
       if (!form.checkBeforeSubmit()) return;
       if (!form.dirty) {
@@ -270,7 +272,7 @@ function EditorSheet({ library, allowDelete, onClose, onNext }: { library: Admin
       setFormError(result.error);
       if (result.fieldErrors) form.applyServerErrors(result.fieldErrors);
     },
-    [form, library.id, onClose, onNext, router, version],
+    [form, library.id, onClose, onFocusx, onNext, router, version],
   );
 
   // The handlers change on every keystroke; read the latest through a ref so the
@@ -337,7 +339,7 @@ function EditorSheet({ library, allowDelete, onClose, onNext }: { library: Admin
           }}
         >
           <div className="space-y-4">
-            <DraftBanner form={form} />
+            {onFocusx ? null : <DraftBanner form={form} />}
             {conflict ? (
               <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
                 <p>{conflict}</p>
@@ -349,14 +351,19 @@ function EditorSheet({ library, allowDelete, onClose, onNext }: { library: Admin
             ) : null}
             {formError ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-900">{formError}</div> : null}
             <ErrorSummary errors={form.allErrors} visible={form.submitted} />
-            <LibraryFormFields
-              feesOnFocusx={Boolean(library.focusx_library_id)}
-              form={form}
-              mode="staff"
-              showMetroOverride
-              originalLocality={library.locality ?? undefined}
-              photos={<Photos libraryId={library.id} initial={library.library_images ?? []} disabled={saving} />}
-            />
+            {onFocusx ? (
+              <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-black">
+                This listing comes from FocusX. Change its details, photos and fees in the FocusX dashboard and they update here by themselves.
+              </p>
+            ) : (
+              <LibraryFormFields
+                form={form}
+                mode="staff"
+                showMetroOverride
+                originalLocality={library.locality ?? undefined}
+                photos={<Photos libraryId={library.id} initial={library.library_images ?? []} disabled={saving} />}
+              />
+            )}
             <StaffNotes libraryId={library.id} canDeleteAny={allowDelete} />
             {allowDelete ? (
               <div className="border-t border-border pt-5">
@@ -388,6 +395,10 @@ function EditorSheet({ library, allowDelete, onClose, onNext }: { library: Admin
                 <button type="button" onClick={onClose} className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-black">Close</button>
                 <button type="button" onClick={() => setConfirmingClose(false)} className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white">Keep editing</button>
               </div>
+            </div>
+          ) : onFocusx ? (
+            <div className="flex justify-end">
+              <button type="button" onClick={onClose} className="h-11 rounded-xl border border-border px-6 text-sm font-semibold text-black hover:border-black">Close</button>
             </div>
           ) : (
             <div className="flex items-center justify-between gap-3">

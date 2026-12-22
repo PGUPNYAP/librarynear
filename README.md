@@ -57,15 +57,17 @@ Migrations live in `supabase/migrations` and are applied in filename order. The 
 - search learning (aliases, click popularity) and a geocode cache for place lookups;
 - anonymous weekly study-room totals per locality (`/study-room`).
 
-## Booking on FocusX
+## Listings from FocusX
 
-A listing can be linked to its library on FocusX (`/admin/focusx`, admins only). Needs migration `20261214000000_focusx_booking.sql`, applied before the code is deployed.
+Every library approved on FocusX has its page here, and FocusX owns it: details, photos and plans. Needs migrations `20261214000000_focusx_booking.sql` and `20261222000000_focusx_listings.sql`, applied before the code is deployed.
 
-- FocusX owns the plans. We copy them into `library_fee_plans` (so cards, search and fee pages match) from `FOCUSX_URL/api/public/libraries`.
-- FocusX calls `/api/focusx/sync` when plans or approval change; `/api/cron/focusx-plans` re-reads everything nightly.
+- FocusX calls `/api/focusx/sync` after any change; `/api/cron/focusx-plans` re-reads everything nightly. We read `FOCUSX_URL/api/public/libraries` and never write there.
+- A new library gets a page by itself when it has a name, address, locality, city, PIN and map link, and no listing here could be the same library (same phone, or a similar name within about 2 km). Otherwise it waits in `/admin/focusx` for an admin to replace a listing or create a new one.
+- Replacing keeps the web address, city, ratings, reviews, enquiries and saves. What was there before is kept in `library_branches.focusx_previous`.
+- A field left empty on FocusX never wipes ours. Staff and owner screens can't edit these listings (`EDIT_ON_FOCUSX`).
+- A page staff removed is not made again by itself.
 - Day passes and odd lengths live in `library_branches.focusx_other_plans`, so they never become the "from" price.
-- `replace_library_fee_plans` skips linked listings, so staff and owner screens can't overwrite the copied plans.
-- If FocusX can't be read, nothing changes. If a library loses its approval or all its plans there, its prices stay and Book now goes.
+- If FocusX can't be read, nothing changes. If a library loses its approval or all its plans there, its page stays and Book now goes.
 
 ## Search
 

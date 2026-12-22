@@ -18,6 +18,19 @@ export type FocusxLibrary = {
   address: string | null;
   locality: string | null;
   city: string | null;
+  district?: string | null;
+  state?: string | null;
+  pinCode?: string | null;
+  googleMapsUrl?: string | null;
+  openingTime?: string | null;
+  closingTime?: string | null;
+  description?: string | null;
+  facilities?: string[] | null;
+  photos?: string[] | null;
+  totalSeats?: number | null;
+  /** Only sent with the shared secret. */
+  phone?: string | null;
+  whatsapp?: string | null;
   phones?: string[];
   plans: FocusxPlan[];
 };

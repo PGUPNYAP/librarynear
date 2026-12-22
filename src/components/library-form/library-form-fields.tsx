@@ -78,15 +78,12 @@ export function LibraryFormFields({
   showMetroOverride = false,
   originalLocality,
   photos,
-  feesOnFocusx = false,
 }: {
   form: LibraryFormController;
   mode: LibraryFormMode;
   showMetroOverride?: boolean;
   originalLocality?: string;
   photos?: React.ReactNode;
-  /** Linked to FocusX: fees are copied from there and can't be edited here. */
-  feesOnFocusx?: boolean;
 }) {
   const { values, set, touch, errors } = form;
   const owner = mode === "owner";
@@ -269,13 +266,7 @@ export function LibraryFormFields({
       </FormSection>
 
       <FormSection id="sec-plans" title="Fees" description="Just the price is enough. Blank hours means the full day.">
-        {feesOnFocusx ? (
-          <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-black">
-            This library takes bookings on FocusX, so its {values.plans.length} fees come from there. Change them on FocusX and they update here by themselves.
-          </p>
-        ) : (
-          <PlanRowsEditor rows={values.plans} errors={errors} onChange={(rows) => set("plans", rows)} onBlur={touch} />
-        )}
+        <PlanRowsEditor rows={values.plans} errors={errors} onChange={(rows) => set("plans", rows)} onBlur={touch} />
       </FormSection>
 
       {photos}

@@ -11,6 +11,7 @@ import { getCurrentActorUserId, logLibraryActivity } from "@/lib/library-activit
 import { getLibraryMutationAccess, requireApprovedStaff } from "@/lib/staff-access";
 import { buildLibraryFeePlanInsertRows, normalizePlanDrafts } from "@/lib/library-plans";
 import { cleanLibraryForm, hoursError, libraryToFormValues, phoneError, validateLibraryForm, type FieldErrors, type LibraryFormValues } from "@/lib/library-form";
+import { EDIT_ON_FOCUSX, isFocusxListing } from "@/lib/focusx";
 import { normalizeIndianPhone } from "@/lib/phone";
 import { findNearestMetro } from "@/lib/nearest-metro";
 import { resolveLocationInput } from "@/lib/server/resolve-location";
@@ -70,8 +71,7 @@ export async function updateLibraryBranch(
     .map((plan) => ({ ...plan, base_price: plan.base_price ?? plan.price }));
   const baseline = libraryToFormValues(existingLibrary, activePlans);
 
-  // Linked to FocusX: its fees are changed there, so whatever the form holds is ignored.
-  if (existingLibrary.focusx_library_id) values = { ...values, plans: baseline.plans };
+  if (existingLibrary.focusx_library_id) return { success: false, error: EDIT_ON_FOCUSX };
 
   const fieldErrors = validateLibraryForm(values, { mode: "staff", baseline });
   if (Object.keys(fieldErrors).length > 0) {
@@ -156,7 +156,7 @@ export async function updateLibraryBranch(
 
   const nextPlanRows = buildLibraryFeePlanInsertRows(clean.plans, id);
   const currentPlanRows = buildLibraryFeePlanInsertRows(normalizePlanDrafts(activePlans), id);
-  const plansChanged = !existingLibrary.focusx_library_id && JSON.stringify(nextPlanRows) !== JSON.stringify(currentPlanRows);
+  const plansChanged = JSON.stringify(nextPlanRows) !== JSON.stringify(currentPlanRows);
   if (plansChanged) changedFields.push("fee_plans");
 
   const fields = {
@@ -213,6 +213,7 @@ export type QuickUpdateResult =
 export async function quickUpdateLibrary(id: string, input: QuickUpdateInput): Promise<QuickUpdateResult> {
   const staff = await getLibraryMutationAccess(id);
   if (!staff) return { ok: false, error: "You can only edit libraries in your assigned localities." };
+  if (await isFocusxListing(id)) return { ok: false, error: EDIT_ON_FOCUSX };
 
   let patch: TablesUpdate<"library_branches">;
   let changedFields: string[];

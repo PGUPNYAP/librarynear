@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseServer } from "@/lib/supabase-server";
+import { EDIT_ON_FOCUSX, isFocusxListing } from "@/lib/focusx";
 import { uploadImageKitFile } from "@/lib/server/imagekit";
 import { refreshLibraryProfileCompletenessScore } from "@/lib/library-profile-score-server";
 import { getLibraryCacheTarget, revalidateLibraryContent } from "@/lib/revalidate-library-content";
@@ -56,6 +57,10 @@ export async function POST(request: Request) {
     if (!assignment) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+  }
+
+  if (await isFocusxListing(libraryId)) {
+    return NextResponse.json({ error: EDIT_ON_FOCUSX }, { status: 409 });
   }
 
   try {

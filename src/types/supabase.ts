@@ -59,6 +59,9 @@ export type Database = {
           focusx_synced_at?: string | null;
           focusx_plans_hash?: string | null;
           focusx_other_plans?: Json | null;
+          focusx_details_at?: string | null;
+          focusx_map_url?: string | null;
+          focusx_previous?: Json | null;
         };
         Insert: Partial<Database["public"]["Tables"]["library_branches"]["Row"]> & {
           slug: string;
