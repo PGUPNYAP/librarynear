@@ -129,3 +129,20 @@ body.scroll-down .search-bar-sticky {
     transform: translateY(-5rem); /* 80px (h-20) */
   }
 }
+
+/* Library page section menu: follows the navbar by moving its sticky offset,
+   so it never leaves a gap while it is still in the page flow. */
+.section-nav-sticky {
+  top: 4rem;
+  transition: top 300ms ease-in-out;
+}
+
+@media (min-width: 768px) {
+  .section-nav-sticky {
+    top: 5rem;
+  }
+}
+
+body.scroll-down .section-nav-sticky {
+  top: 0;
+}

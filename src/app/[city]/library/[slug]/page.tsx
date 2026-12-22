@@ -1,17 +1,15 @@
 import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
 import { unstable_cache } from "next/cache";
-import { MapPin, Clock, ShieldCheck, ExternalLink, Navigation } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Armchair, ChevronDown, Clock, ExternalLink, IndianRupee, MapPin, Navigation, ShieldCheck, Star, TrainFront } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase-server";
 import { getOptimizedImageUrl } from "@/lib/library-images";
 import { logPerf, measureAsync } from "@/lib/perf";
 import { EnquiryForm } from "@/components/enquiry-form";
 import type { Tables } from "@/types/supabase";
 import type { Metadata } from "next";
-import { FeePlansList } from "@/components/fee-plans-list";
+import { PlansSection } from "@/components/library-detail/plans-section";
+import { ContactActions, MobileContactBar } from "@/components/library-detail/contact-actions";
 import { AmenitiesGrid } from "@/components/amenities-grid";
 import { MapEmbed } from "@/components/map-embed";
 import { FocusxPlans, type BookablePlan } from "@/components/focusx-plans";
@@ -27,6 +25,7 @@ import {
   buildLibraryFaqs,
   buildOpeningHoursSpecification,
   faqPageSchema,
+  formatInr,
   formatPriceRange,
   formatTimingLabel,
   getPriceRange,
@@ -205,42 +204,6 @@ function buildMetadataDescription(lib: LibraryDetailData, feePlans: FeePlan[]) {
   ]
     .filter(Boolean)
     .join(". ");
-}
-
-function buildFeatureHighlights(lib: LibraryDetailData, feePlans: FeePlan[], amenities: string[]) {
-  const openingLabel = formatTimeLabel(lib.opening_time);
-  const closingLabel = formatTimeLabel(lib.closing_time);
-  const startingPrice = getStartingPrice(feePlans);
-  const priceLabel = formatCurrency(startingPrice, feePlans[0]?.currency ?? "INR");
-
-  return [
-    lib.nearest_metro
-      ? lib.nearest_metro_distance_km
-        ? `Located about ${lib.nearest_metro_distance_km} km from ${lib.nearest_metro} metro station.`
-        : `Located near ${lib.nearest_metro} metro station.`
-      : null,
-    openingLabel && closingLabel
-      ? `Operating hours are listed from ${openingLabel} to ${closingLabel}.`
-      : null,
-    lib.total_seats ? `This listing mentions ${lib.total_seats} total seats.` : null,
-    priceLabel ? `The current price range starts from ${priceLabel}.` : null,
-    amenities.length ? `Amenities highlighted include ${amenities.slice(0, 5).join(", ")}.` : null,
-  ].filter(Boolean) as string[];
-}
-
-function buildComparisonTips(lib: LibraryDetailData, feePlans: FeePlan[]) {
-  const hasReservedPlan = feePlans.some((plan) => plan.seat_type === "reserved");
-  const hasOffers = feePlans.some((plan) => plan.plan_category === "offer");
-
-  return [
-    `Compare ${lib.display_name} with nearby libraries by checking commute time from ${lib.nearest_metro ?? "your nearest metro"}, daily study hours, and the overall environment for focused study.`,
-    hasReservedPlan
-      ? "This listing includes reserved seating options, which can matter if you want a fixed seat every day."
-      : "Check whether you prefer reserved or flexible seating when comparing this library with other options nearby.",
-    hasOffers
-      ? "Review both regular plans and offer-based pricing so you understand the actual monthly cost before you choose."
-      : "Look at the total monthly cost, seating comfort, and amenities together instead of comparing on price alone.",
-  ];
 }
 
 function normalizeLibraryDetail(data: LibraryDetailData): LibraryDetailData {
@@ -475,8 +438,6 @@ export default async function LibraryDetailPage({ params }: PageProps) {
     .filter((imageUrl): imageUrl is string => Boolean(imageUrl));
   const amenities = parseAmenities(lib.amenities_text);
   const fallbackDescription = buildLibraryDescription(lib, feePlans, amenities);
-  const featureHighlights = buildFeatureHighlights(lib, feePlans, amenities);
-  const comparisonTips = buildComparisonTips(lib, feePlans);
   logPerf(
     "libraryDetail",
     [libraryMeasurement.metric],
@@ -615,206 +576,236 @@ export default async function LibraryDetailPage({ params }: PageProps) {
   };
   const jsonLd = [librarySchema, breadcrumbSchema, webPageSchema, faqPageSchema(faqs)];
 
+  const sourcePage = `/${canonicalCity}/library/${slug}`;
+  const startingPrice = priceRange ? formatInr(priceRange.min) : null;
+  const ratingLabel =
+    lib.aggregate_rating && lib.review_count
+      ? `${lib.aggregate_rating.toFixed(1)} (${lib.review_count} review${lib.review_count === 1 ? "" : "s"})`
+      : null;
+  const address = lib.full_address ?? lib.formatted_address;
+  const metroLabel = lib.nearest_metro
+    ? walkingMins && walkingMins <= 25
+      ? `${walkingMins} min walk`
+      : lib.nearest_metro_distance_km
+        ? `${lib.nearest_metro_distance_km} km away`
+        : "Nearby"
+    : null;
+
+  const facts = [
+    { icon: IndianRupee, label: "Fees from", value: startingPrice ?? "Ask library", href: "#fees" },
+    { icon: Clock, label: "Timings", value: timingLabel ?? "Ask library" },
+    ...(lib.nearest_metro ? [{ icon: TrainFront, label: lib.nearest_metro, value: metroLabel ?? "Nearby", href: "#location" }] : []),
+    ...(lib.total_seats ? [{ icon: Armchair, label: "Seats", value: String(lib.total_seats) }] : []),
+  ];
+
+  const sections = [
+    { id: "fees", label: "Fees" },
+    ...(amenities.length ? [{ id: "facilities", label: "Facilities" }] : []),
+    { id: "location", label: "Location" },
+    { id: "reviews", label: "Reviews" },
+    { id: "about", label: "About" },
+    { id: "faq", label: "FAQ" },
+  ];
+
   return (
-    <div className="flex flex-col min-h-screen bg-white">
+    <div className="flex min-h-screen flex-col bg-white pb-24 lg:pb-0">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
 
-      {/* BREADCRUMB + TITLE */}
-      <div className="container mx-auto px-6 md:px-10 py-6 border-b border-border/50">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <nav aria-label="Breadcrumb" className="flex flex-wrap gap-2 items-center text-sm text-muted-foreground mb-2">
-              <Link href="/" className="hover:underline">Home</Link>
-              <span>/</span>
-              <Link href={`/${canonicalCity}`} className="hover:underline">{cityName}</Link>
-              {lib.locality ? (
-                <>
-                  <span>/</span>
-                  <Link href={`/${canonicalCity}/locality/${localitySlug}`} className="hover:underline">
-                    {lib.locality}
-                  </Link>
-                </>
+      {/* 1. Identity: where am I, what is this, can I trust it */}
+      <div className="container mx-auto px-4 pt-5 md:px-10 md:pt-6">
+        <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground md:text-sm">
+          <Link href="/" className="hover:underline">Home</Link>
+          <span aria-hidden>/</span>
+          <Link href={`/${canonicalCity}`} className="hover:underline">{cityName}</Link>
+          {lib.locality ? (
+            <>
+              <span aria-hidden>/</span>
+              <Link href={`/${canonicalCity}/locality/${localitySlug}`} className="hover:underline">
+                {lib.locality}
+              </Link>
+            </>
+          ) : null}
+          <span aria-hidden>/</span>
+          <span className="truncate font-medium text-black">{lib.display_name}</span>
+        </nav>
+
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold tracking-tight text-black md:text-3xl">{lib.display_name}</h1>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
+              {ratingLabel ? (
+                <a href="#reviews" className="inline-flex items-center gap-1 font-semibold text-black hover:underline">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" aria-hidden /> {ratingLabel}
+                </a>
               ) : null}
-              <span>/</span>
-              <span className="text-black font-medium">{lib.display_name}</span>
-            </nav>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-black">{lib.display_name}</h1>
-            <div className="flex flex-wrap items-center gap-3 mt-2">
-              {lib.verification_status === "verified" && (
-                <Badge variant="secondary" className="bg-green-50 text-green-700 border-green-200 font-medium text-xs">
-                  <ShieldCheck className="w-3 h-3 mr-1" /> Verified
-                </Badge>
-              )}
-              {lib.nearest_metro && (
-                <div className="flex items-center text-sm text-muted-foreground">
-                  <MapPin className="w-3.5 h-3.5 mr-1" />
-                  {lib.nearest_metro}{walkingMins ? ` · ${walkingMins} min walk` : ""}
-                </div>
-              )}
-              {timingLabel && (
-                <div className="flex items-center text-sm text-muted-foreground">
-                  <Clock className="w-3.5 h-3.5 mr-1" />
-                  {timingLabel}
-                </div>
-              )}
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-4 w-4" aria-hidden />
+                {[lib.locality, cityName].filter(Boolean).join(", ")}
+              </span>
+              {lib.verification_status === "verified" ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Verified
+                </span>
+              ) : null}
             </div>
           </div>
-
-          <LibraryDetailActions
-            libraryId={lib.id}
-            libraryName={lib.display_name}
-            locality={lib.locality}
-            city={lib.city}
-          />
-          {/* On phones the plans sit far below the photos and reviews. */}
-          {lib.booking ? (
-            <a href="#plans" className="flex min-h-12 w-full items-center md:w-auto justify-center rounded-lg bg-primary px-4 text-base font-semibold text-white lg:hidden">
-              Book now{priceRange ? `, from ₹${priceRange.min.toLocaleString("en-IN")}` : ""}
-            </a>
-          ) : null}
+          <LibraryDetailActions libraryId={lib.id} libraryName={lib.display_name} locality={lib.locality} city={lib.city} />
         </div>
       </div>
 
-      {/* MAIN CONTENT */}
-      <div className="container mx-auto px-6 md:px-10 py-8 grid grid-cols-1 lg:grid-cols-3 gap-10">
+      {/* 2. Photos */}
+      <div className="container mx-auto mt-5 px-4 md:px-10">
+        <LibraryPhotoGallery images={images} libraryName={lib.display_name} />
+      </div>
 
-        {/* LEFT COLUMN */}
-        <div className="lg:col-span-2 space-y-10">
+      {/* Section menu: jump straight to what you came for */}
+      <nav aria-label="On this page" className="section-nav-sticky sticky z-30 mt-6 border-y border-border/70 bg-white/95 backdrop-blur">
+        <div className="container mx-auto flex gap-1 overflow-x-auto px-4 md:px-10 [scrollbar-width:none]">
+          {sections.map((section) => (
+            <a key={section.id} href={`#${section.id}`} className="shrink-0 border-b-2 border-transparent px-3 py-3 text-sm font-semibold text-muted-foreground hover:border-black hover:text-black">
+              {section.label}
+            </a>
+          ))}
+        </div>
+      </nav>
 
-          {/* Answer-first summary: the sentence answer engines quote. */}
-          <section aria-labelledby="library-summary-heading" className="rounded-2xl border border-primary/15 bg-primary/[0.03] p-5">
-            <h2 id="library-summary-heading" className="sr-only">Quick facts</h2>
-            <p id="library-summary" className="text-[15px] leading-7 text-black">{answerSummary}</p>
-            <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Fees</dt>
-                <dd className="mt-0.5 font-semibold text-black">{priceRangeLabel ?? "Ask library"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Hours</dt>
-                <dd className="mt-0.5 font-semibold text-black">{timingLabel ?? "Ask library"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Nearest metro</dt>
-                <dd className="mt-0.5 font-semibold text-black">{lib.nearest_metro ?? "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rating</dt>
-                <dd className="mt-0.5 font-semibold text-black">
-                  {lib.aggregate_rating && lib.review_count
-                    ? `${lib.aggregate_rating.toFixed(1)} ★ (${lib.review_count})`
-                    : "No reviews yet"}
-                </dd>
-              </div>
-            </dl>
-          </section>
+      <div className="container mx-auto grid grid-cols-1 gap-x-12 gap-y-10 px-4 pb-8 pt-6 md:px-10 md:pt-8 lg:grid-cols-3">
+        {/* 3. Decide: key facts, then fees */}
+        <div className="order-1 space-y-10 lg:col-span-2">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {facts.map((fact) => {
+              const Icon = fact.icon;
+              const body = (
+                <>
+                  <Icon className="h-5 w-5 text-primary" aria-hidden />
+                  <dt className="mt-2 line-clamp-1 text-xs text-muted-foreground" title={fact.label}>{fact.label}</dt>
+                  <dd className="mt-0.5 line-clamp-2 text-sm font-semibold leading-snug text-black">{fact.value}</dd>
+                </>
+              );
+              return fact.href ? (
+                <a key={fact.label} href={fact.href} className="rounded-2xl border border-border p-3.5 transition-colors hover:border-black">
+                  {body}
+                </a>
+              ) : (
+                <div key={fact.label} className="rounded-2xl border border-border p-3.5">
+                  {body}
+                </div>
+              );
+            })}
+          </dl>
 
-          <LibraryPhotoGallery images={images} libraryName={lib.display_name} />
-
-          {/* About */}
-          <section>
-            <h2 className="text-xl font-bold mb-4">About {lib.display_name}</h2>
-            {lib.description ? (
-              <p className="text-muted-foreground leading-relaxed mb-6 whitespace-pre-wrap">
-                {lib.description}
-              </p>
+          <section id="fees" aria-labelledby="fees-heading" className="scroll-mt-36">
+            {lib.booking ? (
+              // Bookable on FocusX: pick a plan length and book it directly.
+              <div aria-labelledby="fees-heading" className="rounded-2xl border border-primary/30 p-5 [&_#plans]:mb-0">
+                <span id="fees-heading" className="sr-only">Fees &amp; plans</span>
+                <FocusxPlans focusxUrl={process.env.FOCUSX_URL || "https://www.focusx.in"} focusxLibraryId={lib.booking.focusxLibraryId} slug={lib.slug} plans={lib.booking.plans} />
+              </div>
             ) : (
-              <p className="text-muted-foreground leading-relaxed mb-6">
-                {fallbackDescription}
-              </p>
+              <>
+                <div className="mb-4 flex items-end justify-between gap-3">
+                  <h2 id="fees-heading" className="text-xl font-bold text-black">Fees &amp; plans</h2>
+                  {priceRangeLabel && feePlans.length > 1 ? <p className="text-sm text-muted-foreground">{priceRangeLabel}</p> : null}
+                </div>
+                <PlansSection plans={feePlans} phoneNumber={lib.phone_number} />
+              </>
             )}
+          </section>
+        </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm text-muted-foreground">
-              {lib.total_seats && (
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-black">{lib.total_seats}</span> total seats
+        {/* 4. Act: contact card (sidebar on desktop, right after fees on phones) */}
+        <aside className="order-2 lg:col-start-3 lg:row-span-2 lg:row-start-1">
+          <div id="enquire" className="scroll-mt-36 rounded-2xl border border-border p-5 shadow-sm lg:sticky lg:top-36">
+            <p className="text-sm text-muted-foreground">{startingPrice ? "Fees from" : "Fees"}</p>
+            <p className="text-2xl font-bold tracking-tight text-black">{startingPrice ?? "On request"}</p>
+            {timingLabel ? (
+              <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+                <Clock className="h-4 w-4" aria-hidden /> {timingLabel}
+              </p>
+            ) : null}
+            <div className="mt-4">
+              <ContactActions libraryId={lib.id} libraryName={lib.display_name} phoneNumber={lib.phone_number} mapLink={lib.map_link} sourcePage={sourcePage} />
+            </div>
+            <div className="mt-5">
+              <EnquiryForm libraryBranchId={lib.id} sourcePage={sourcePage} />
+            </div>
+            <p className="mt-4 text-center text-xs text-muted-foreground">Free for students. You pay the library directly.</p>
+          </div>
+        </aside>
+
+        {/* 5. Confirm: facilities, location, what others say, then details */}
+        <div className="order-3 space-y-12 lg:col-span-2">
+          {amenities.length ? (
+            <div id="facilities" className="scroll-mt-36">
+              <AmenitiesGrid amenities={amenities} />
+            </div>
+          ) : null}
+
+          <section id="location" aria-labelledby="location-heading" className="scroll-mt-36">
+            <h2 id="location-heading" className="mb-4 text-xl font-bold text-black">Location</h2>
+            <div className="overflow-hidden rounded-2xl border border-border">
+              {lib.latitude && lib.longitude ? (
+                <MapEmbed lat={lib.latitude} lng={lib.longitude} name={lib.display_name} />
+              ) : (
+                <div className="flex h-40 w-full items-center justify-center bg-muted">
+                  <div className="text-center">
+                    <Navigation className="mx-auto mb-2 h-7 w-7 text-muted-foreground/40" aria-hidden />
+                    <p className="text-sm text-muted-foreground">Map not available</p>
+                  </div>
                 </div>
               )}
+              <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-1">
+                  {address ? <p className="text-sm font-medium text-black">{address}</p> : null}
+                  <p className="text-sm text-muted-foreground">{[lib.locality, cityName, lib.pin_code].filter(Boolean).join(", ")}</p>
+                  {lib.nearest_metro ? (
+                    <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                      <TrainFront className="h-4 w-4" aria-hidden />
+                      {lib.nearest_metro}
+                      {lib.nearest_metro_distance_km ? ` · ${lib.nearest_metro_distance_km} km` : ""}
+                      {walkingMins && walkingMins <= 25 ? ` · about ${walkingMins} min walk` : ""}
+                    </p>
+                  ) : null}
+                </div>
+                {lib.map_link ? (
+                  <a href={lib.map_link} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-black px-4 text-sm font-semibold text-white hover:bg-black/85">
+                    Get directions <ExternalLink className="h-4 w-4" aria-hidden />
+                  </a>
+                ) : null}
+              </div>
             </div>
           </section>
 
-          {featureHighlights.length > 0 ? (
-            <section className="rounded-3xl border border-border/70 bg-slate-50/40 p-6">
-              <h2 className="text-xl font-bold text-black">Library highlights</h2>
-              <ul className="mt-4 space-y-3 text-sm leading-7 text-muted-foreground">
-                {featureHighlights.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
+          <div id="reviews" className="scroll-mt-36">
+            <LibraryReviews
+              libraryBranchId={lib.id}
+              reviews={reviews}
+              aggregateRating={lib.aggregate_rating || 0}
+              reviewCount={lib.review_count || 0}
+            />
+          </div>
 
-          <AmenitiesGrid amenities={amenities} />
-
-          {/* Location */}
-          <section>
-            <h2 className="text-xl font-bold mb-4">Location</h2>
-            <Card className="overflow-hidden border-border/60">
-              <CardContent className="p-0">
-                {lib.latitude && lib.longitude ? (
-                  <MapEmbed
-                    lat={lib.latitude}
-                    lng={lib.longitude}
-                    name={lib.display_name}
-                  />
-                ) : (
-                  <div className="w-full h-52 bg-muted flex items-center justify-center border-b border-border/40">
-                    <div className="text-center">
-                      <Navigation className="w-8 h-8 mx-auto mb-2 text-muted-foreground/40" />
-                      <p className="text-sm text-muted-foreground">No location data</p>
-                    </div>
-                  </div>
-                )}
-                <div className="p-5 flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
-                  <div>
-                    <p className="text-sm font-medium">{lib.full_address ?? lib.formatted_address}</p>
-                    {lib.locality && (
-                      <p className="text-sm text-muted-foreground mt-0.5">{lib.locality}, {cityName}</p>
-                    )}
-                  </div>
-                  {lib.map_link && (
-                    <a href={lib.map_link} target="_blank" rel="noopener noreferrer">
-                      <Button className="shrink-0 font-semibold">
-                        Get Directions <ExternalLink className="w-4 h-4 ml-1.5" />
-                      </Button>
-                    </a>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+          <section id="about" aria-labelledby="about-heading" className="scroll-mt-36">
+            <h2 id="about-heading" className="mb-3 text-xl font-bold text-black">About {lib.display_name}</h2>
+            {/* Answer-first summary: the sentence answer engines quote (speakable). */}
+            <p id="library-summary" className="text-[15px] leading-7 text-black">{answerSummary}</p>
+            {/* The generated description only repeats the summary, so show the owner's own text only. */}
+            {lib.description ? <p className="mt-3 whitespace-pre-wrap leading-7 text-muted-foreground">{lib.description}</p> : null}
           </section>
 
-          {/* How to compare */}
-          <section className="rounded-3xl border border-border/70 p-6">
-            <h2 className="text-xl font-bold text-black">Before you choose {lib.display_name}</h2>
-            <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-7 text-muted-foreground">
-              {comparisonTips.map((tip) => (
-                <li key={tip}>{tip}</li>
-              ))}
-            </ul>
-          </section>
-
-          {/* Student Reviews */}
-          <LibraryReviews
-            libraryBranchId={lib.id}
-            reviews={reviews}
-            aggregateRating={lib.aggregate_rating || 0}
-            reviewCount={lib.review_count || 0}
-          />
-
-          {/* FAQ (mirrors the FAQPage markup) */}
-          <section aria-labelledby="library-faq-heading">
-            <h2 id="library-faq-heading" className="text-xl font-bold text-black mb-4">
-              Frequently asked questions about {lib.display_name}
+          <section id="faq" aria-labelledby="library-faq-heading" className="scroll-mt-36">
+            <h2 id="library-faq-heading" className="mb-4 text-xl font-bold text-black">
+              Questions about {lib.display_name}
             </h2>
             <div className="divide-y divide-border rounded-2xl border border-border">
-              {faqs.map((faq, index) => (
-                <details key={faq.question} className="group p-5" open={index < 2}>
-                  <summary className="cursor-pointer list-none font-semibold text-black">
+              {faqs.map((faq) => (
+                <details key={faq.question} className="group p-5">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-black">
                     {faq.question}
+                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
                   </summary>
                   <p className="mt-2 text-sm leading-7 text-muted-foreground">{faq.answer}</p>
                 </details>
@@ -822,35 +813,26 @@ export default async function LibraryDetailPage({ params }: PageProps) {
             </div>
           </section>
 
-          {/* Nearby alternatives */}
           {nearbyLibraries.length > 0 ? (
             <section aria-labelledby="nearby-heading">
               <div className="mb-4 flex items-end justify-between gap-4">
                 <h2 id="nearby-heading" className="text-xl font-bold text-black">
-                  Other libraries in {lib.locality}
+                  More libraries in {lib.locality}
                 </h2>
-                <Link
-                  href={`/${canonicalCity}/locality/${localitySlug}`}
-                  className="text-sm font-semibold text-primary hover:underline"
-                >
-                  See all in {lib.locality}
+                <Link href={`/${canonicalCity}/locality/${localitySlug}`} className="text-sm font-semibold text-primary hover:underline">
+                  See all
                 </Link>
               </div>
               <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {nearbyLibraries.map((other) => (
                   <li key={other.id} className="flex items-center justify-between gap-3 rounded-xl border border-border p-4">
                     <div className="min-w-0">
-                      <Link
-                        href={`/${canonicalCity}/library/${other.slug}`}
-                        className="block truncate font-semibold text-black hover:text-primary"
-                      >
+                      <Link href={`/${canonicalCity}/library/${other.slug}`} className="block truncate font-semibold text-black hover:text-primary">
                         {other.display_name}
                       </Link>
                       <p className="truncate text-xs text-muted-foreground">
                         {other.nearest_metro ? `Near ${other.nearest_metro}` : other.locality}
-                        {other.aggregate_rating && other.review_count
-                          ? ` · ${other.aggregate_rating.toFixed(1)} ★`
-                          : ""}
+                        {other.aggregate_rating && other.review_count ? ` · ${other.aggregate_rating.toFixed(1)} ★` : ""}
                       </p>
                     </div>
                     <Link
@@ -866,29 +848,9 @@ export default async function LibraryDetailPage({ params }: PageProps) {
             </section>
           ) : null}
         </div>
-
-        {/* SIDEBAR */}
-        <div>
-          <Card className="sticky top-28 border border-border/80 shadow-sm rounded-2xl overflow-hidden">
-            <CardContent className="p-6">
-              {lib.booking ? (
-                <>
-                  <FocusxPlans focusxUrl={process.env.FOCUSX_URL || "https://www.focusx.in"} focusxLibraryId={lib.booking.focusxLibraryId} slug={lib.slug} plans={lib.booking.plans} />
-                  <h2 className="mb-3 border-t border-border pt-5 text-lg font-bold text-black">Have a question first?</h2>
-                </>
-              ) : (
-                <FeePlansList feePlans={feePlans} />
-              )}
-              <EnquiryForm
-                libraryBranchId={lib.id}
-                phoneNumber={lib.phone_number}
-                sourcePage={`/${canonicalCity}/library/${slug}`}
-              />
-            </CardContent>
-          </Card>
-        </div>
-
       </div>
+
+      <MobileContactBar libraryId={lib.id} phoneNumber={lib.phone_number} sourcePage={sourcePage} priceLabel={startingPrice} bookable={Boolean(lib.booking)} />
     </div>
   );
 }
