@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { MAX_UPLOAD_BYTES, shrinkImage } from "@/lib/shrink-image";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, Edit3, ImagePlus, Loader2, Trash2, X } from "lucide-react";
 import Image from "next/image";
@@ -20,7 +21,8 @@ type AdminLibraryBranch = Tables<"library_branches"> & {
   library_images?: LibraryImage[];
 };
 
-const MAX_PHOTO_MB = 10;
+/** Before shrinking; the shrunk photo must also fit Vercel's 4 MB body limit. */
+const MAX_PHOTO_MB = 25;
 
 function Photos({ libraryId, initial, disabled }: { libraryId: string; initial: LibraryImage[]; disabled: boolean }) {
   const [images, setImages] = useState(initial);
@@ -40,14 +42,20 @@ function Photos({ libraryId, initial, disabled }: { libraryId: string; initial: 
         continue;
       }
       setUploading((count) => count + 1);
-      const body = new FormData();
-      body.append("file", file);
-      body.append("libraryId", libraryId);
       try {
+        const photo = await shrinkImage(file);
+        if (photo.size > MAX_UPLOAD_BYTES) {
+          setError(`${file.name} is too large to upload. Try a smaller photo or a screenshot of it.`);
+          continue;
+        }
+        const body = new FormData();
+        body.append("file", photo);
+        body.append("libraryId", libraryId);
         const response = await fetch("/api/admin/library-images", { method: "POST", body });
         const result = (await response.json().catch(() => null)) as { success?: boolean; image?: LibraryImage; error?: string } | null;
         if (response.ok && result?.success && result.image) setImages((current) => [...current, result.image!]);
-        else setError(result?.error || `${file.name} couldn't be uploaded. Try again.`);
+        else if (response.status === 413) setError(`${file.name} is too large to upload. Try a smaller photo.`);
+        else setError(result?.error || `${file.name} couldn't be uploaded (error ${response.status}). Try again.`);
       } catch {
         setError(`${file.name} couldn't be uploaded. Check your connection and try again.`);
       } finally {

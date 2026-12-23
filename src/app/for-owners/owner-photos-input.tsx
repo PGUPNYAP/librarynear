@@ -2,9 +2,11 @@
 
 import { ImagePlus, Loader2, Trash2, UploadCloud } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { MAX_UPLOAD_BYTES, shrinkImage } from "@/lib/shrink-image";
 
 const MAX_PHOTOS = 3;
-const MAX_PHOTO_MB = 5;
+// Photos are shrunk in the browser before upload, so large phone photos are fine.
+const MAX_PHOTO_MB = 25;
 const MAX_PHOTO_BYTES = MAX_PHOTO_MB * 1024 * 1024;
 
 type PhotoStatus = "existing" | "uploading" | "uploaded" | "failed";
@@ -104,10 +106,11 @@ export function OwnerPhotosInput({
   }, [photos, uploadState]);
 
   async function uploadPhoto(file: File, photoId: string, previewUrl: string) {
-    const uploadFormData = new FormData();
-    uploadFormData.append("file", file);
-
     try {
+      const photo = await shrinkImage(file);
+      if (photo.size > MAX_UPLOAD_BYTES) throw new Error("This photo is too large. Try a smaller one.");
+      const uploadFormData = new FormData();
+      uploadFormData.append("file", photo);
       const response = await fetch("/api/owner-submission-images", {
         method: "POST",
         body: uploadFormData,
@@ -117,7 +120,7 @@ export function OwnerPhotosInput({
         | null;
 
       if (!response.ok || !payload?.url || !payload?.fileId) {
-        throw new Error(payload?.error || "Upload Failed");
+        throw new Error(payload?.error || (response.status === 413 ? "This photo is too large. Try a smaller one." : "Upload Failed"));
       }
 
       setPhotos((current) =>
