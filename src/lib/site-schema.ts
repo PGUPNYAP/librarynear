@@ -53,6 +53,8 @@ export function siteGraph() {
         "@type": "WebSite",
         "@id": `${siteUrl}/#website`,
         name: "LibraryNear",
+        alternateName: ["Library Near", "Library Near Me"],
+        description: "Find a library near me: compare study libraries and reading rooms near you across India.",
         url: siteUrl,
         inLanguage: "en-IN",
         publisher: { "@id": `${siteUrl}/#organization` },

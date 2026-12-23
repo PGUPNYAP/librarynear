@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Search, X } from "lucide-react";
@@ -53,11 +53,16 @@ export function CityPicker({
   cityLabel,
   compact = false,
   onSelect,
+  trigger,
+  triggerClassName,
 }: {
   citySlug: string;
   cityLabel: string;
   compact?: boolean;
   onSelect?: (city: PickerCity) => void;
+  /** Replaces the default "City ▾" pill, e.g. a "More cities" chip. */
+  trigger?: ReactNode;
+  triggerClassName?: string;
 }) {
   const router = useRouter();
   const isMobile = useIsMobile();
@@ -227,16 +232,23 @@ export function CityPicker({
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`City: ${cityLabel}. Change city`}
-        className={`flex items-center gap-1 rounded-full text-left transition-colors hover:bg-muted/70 ${
-          compact ? "px-2 py-1.5" : "px-2 py-1.5 md:px-3 md:py-2"
-        }`}
+        aria-label={trigger ? cityLabel : `City: ${cityLabel}. Change city`}
+        className={
+          triggerClassName ??
+          `flex items-center gap-1 rounded-full text-left transition-colors hover:bg-muted/70 ${
+            compact ? "px-2 py-1.5" : "px-2 py-1.5 md:px-3 md:py-2"
+          }`
+        }
       >
-        <span className="max-w-[84px] truncate text-[13px] font-semibold text-black sm:max-w-[120px] md:text-sm">{cityLabel}</span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-muted-foreground/70 transition-transform ${open ? "rotate-180" : ""}`}
-          strokeWidth={2}
-        />
+        {trigger ?? (
+          <>
+            <span className="max-w-[84px] truncate text-[13px] font-semibold text-black sm:max-w-[120px] md:text-sm">{cityLabel}</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 text-muted-foreground/70 transition-transform ${open ? "rotate-180" : ""}`}
+              strokeWidth={2}
+            />
+          </>
+        )}
       </button>
 
       {open && !isMobile ? (

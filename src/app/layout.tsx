@@ -16,7 +16,7 @@ const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
   title: {
-    default: "LibraryNear — Find the Best Libraries Near You",
+    default: "Library Near Me: Find Study Libraries Near You | LibraryNear",
     template: "%s | LibraryNear",
   },
   description:
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: "LibraryNear",
-    title: "LibraryNear — Find the Best Libraries Near You",
+    title: "Library Near Me: Find Study Libraries Near You | LibraryNear",
     description:
       "Discover and compare study libraries near you. Filter by locality, metro, amenities, and fees.",
     url: siteUrl,

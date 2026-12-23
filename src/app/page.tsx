@@ -10,6 +10,7 @@ import { DeferredSaveButton } from "@/components/deferred-save-button";
 import { HomeSearchShell } from "@/components/home-search-shell";
 import { IntentLink } from "@/components/intent-link";
 import { CityIcon } from "@/components/city-icon";
+import { HomeCityChooser } from "@/components/home-city-chooser";
 import { LibraryGridSkeleton } from "@/components/library-listing-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getSiteUrl } from "@/lib/site-url";
@@ -105,11 +106,22 @@ export async function generateMetadata(): Promise<Metadata> {
   const siteUrl = getSiteUrl();
 
   return {
-    title: { absolute: "Study Libraries & Reading Rooms Near You | LibraryNear" },
+    // Leads with the exact search people type: "library near me".
+    title: { absolute: "Library Near Me: Find Study Libraries & Reading Rooms | LibraryNear" },
     description:
-      "Find study libraries and reading rooms across India. Choose your city and compare listed fees, opening hours, amenities and metro access.",
+      "Find a library near me in seconds. Compare study libraries and reading rooms near you by fees, timings, AC, Wi-Fi and metro distance across Delhi and other Indian cities.",
+    keywords: ["library near me", "study library near me", "reading room near me", "self study library near me", "library near you"],
     alternates: {
       canonical: siteUrl,
+    },
+    openGraph: {
+      title: "Library Near Me: Find Study Libraries Near You | LibraryNear",
+      description: "Compare study libraries and reading rooms near you by fees, timings, amenities and metro distance.",
+      url: siteUrl,
+      type: "website",
+      siteName: "LibraryNear",
+      // Page openGraph replaces the layout's, so the share image is repeated here.
+      images: [{ url: `${siteUrl}/og-default.png`, width: 1200, height: 630, alt: "LibraryNear: find a library near you" }],
     },
   };
 }
@@ -131,8 +143,12 @@ async function HomeContent() {
 
   const homeFaqs = [
     {
-      q: "How do I find a study library near me?",
-      a: "Choose your city, then search by locality or metro station. Compare fees, amenities, timings, and verified status to shortlist the right library for your study routine.",
+      q: "How do I find a library near me?",
+      a: "Tap Near me in the search bar to see the study libraries closest to you, sorted by distance. You can also choose your city and search by locality or metro station, then compare fees, timings, amenities and verified status.",
+    },
+    {
+      q: "Which is the best study library near me?",
+      a: "The best library near you depends on your budget, hours and commute. Compare monthly fees, AC, Wi-Fi, quiet zones, reviews and walking time from the metro on each listing, and look for the Verified badge.",
     },
     {
       q: "Is LibraryNear free for students?",
@@ -355,13 +371,35 @@ async function HomeContent() {
   );
 }
 
+async function HomeCities() {
+  const cities = await getActiveCities();
+  return <HomeCityChooser cities={cities} />;
+}
+
+function HomeCitiesSkeleton() {
+  return (
+    <div className="mt-5">
+      <Skeleton className="mb-2.5 h-4 w-32" />
+      <div className="flex gap-2 overflow-hidden">
+        {Array.from({ length: 6 }, (_, index) => (
+          <Skeleton key={index} className="h-[54px] w-36 shrink-0 rounded-2xl" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
   return (
     <div className="flex flex-col min-h-screen">
       <header className="container mx-auto px-6 pt-8 pb-4 md:px-10">
-        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Find your study space</h1>
-        <p className="mt-3 max-w-2xl text-muted-foreground">Explore study libraries and reading rooms across India. Choose a city to compare listed fees, hours and facilities before you visit.</p>
-        <IntentLink href="/cities" className="mt-4 inline-block font-semibold text-primary underline">Choose your city</IntentLink>
+        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Find a library near you</h1>
+        <p className="mt-3 max-w-2xl text-muted-foreground">
+          Looking for a library near me? Compare study libraries and reading rooms close to you by fees, timings, AC, Wi-Fi and metro distance, then book or call the one you like.
+        </p>
+        <Suspense fallback={<HomeCitiesSkeleton />}>
+          <HomeCities />
+        </Suspense>
       </header>
       <Suspense fallback={null}>
         <HomeSearchShell />
