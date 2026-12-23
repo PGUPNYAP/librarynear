@@ -393,9 +393,9 @@ export default function Home() {
   return (
     <div className="flex flex-col min-h-screen">
       <header className="container mx-auto px-6 pt-8 pb-4 md:px-10">
-        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Find a library near you</h1>
+        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Find a library near me</h1>
         <p className="mt-3 max-w-2xl text-muted-foreground">
-          Looking for a library near me? Compare study libraries and reading rooms close to you by fees, timings, AC, Wi-Fi and metro distance, then book or call the one you like.
+          Looking for a library near you? Compare study libraries and reading rooms close to you by fees, timings, AC, Wi-Fi and metro distance, then book or call the one you like.
         </p>
         <Suspense fallback={<HomeCitiesSkeleton />}>
           <HomeCities />
