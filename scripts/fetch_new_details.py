@@ -71,16 +71,37 @@ def parse_hours(label: str) -> tuple[str, str] | None:
     return None
 
 
+RANGE = re.compile(r"(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s*(?:to|\u2013|-)\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)", re.I)
+
+
+def hours_from_label(label: str) -> tuple[str, str] | None:
+    """Google's hours line, e.g. 'Friday, 6 AM to 10 PM, Hours might differ' or 'Open 24 hours'."""
+    label = label.replace("\u202f", " ").replace("\u2009", " ")
+    if re.search(r"open 24 hours", label, re.I):
+        return ("00:00", "00:00")  # how the site stores 24-hour libraries
+    match = RANGE.search(label)
+    if not match:
+        return None
+    opening, closing = to_24h(match.group(1)), to_24h(match.group(2))
+    return (opening, closing) if opening and closing else None
+
+
 def extract_hours(page: Page) -> tuple[str, str] | None:
     try:
-        candidates = page.locator("[aria-label*='Monday'][aria-label*='Tuesday']")
-        for index in range(min(candidates.count(), 4)):
-            label = candidates.nth(index).get_attribute("aria-label") or ""
+        labels = page.eval_on_selector_all("[aria-label]", "els => els.map(e => e.getAttribute('aria-label') || '')")
+    except Exception:
+        return None
+    # Newer layout: one line for today ("..., Copy open hours"); older: the whole week.
+    for label in labels:
+        if "open hours" in label.lower() or "hours might differ" in label.lower():
+            hours = hours_from_label(label)
+            if hours:
+                return hours
+    for label in labels:
+        if "Monday" in label and "Tuesday" in label:
             hours = parse_hours(label)
             if hours:
                 return hours
-    except Exception:
-        pass
     return None
 
 
