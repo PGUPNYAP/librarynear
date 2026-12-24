@@ -54,7 +54,7 @@ def parse_hours(label: str) -> tuple[str, str] | None:
             continue
         value = match.group(1).strip().lower()
         if "24 hours" in value:
-            return ("00:00", "23:59")
+            return ("00:00", "00:00")  # how the site stores 24-hour libraries
         if "closed" in value:
             continue
         span = re.match(r"(.+?)\s+to\s+(.+?)(?:,|$)", value)

@@ -131,6 +131,10 @@ export async function generateStaticParams() {
 }
 
 // Edits call revalidatePath() for the page, so a long window is safe and cheap.
+// LibraryNear's WhatsApp Business number (digits only, e.g. 919876543210). Owners message
+// "UPDATE <slug>" and get a private link back (src/app/api/whatsapp/webhook).
+const OWNER_WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_BUSINESS_NUMBER ?? "").replace(/\D/g, "");
+
 export const revalidate = 2592000; // 30 days (edits call revalidatePath)
 
 function formatTimeLabel(value: string | null | undefined) {
@@ -741,6 +745,16 @@ export default async function LibraryDetailPage({ params }: PageProps) {
               <EnquiryForm libraryBranchId={lib.id} sourcePage={sourcePage} />
             </div>
             <p className="mt-4 text-center text-xs text-muted-foreground">Free for students. You pay the library directly.</p>
+            {OWNER_WHATSAPP_NUMBER ? (
+              <a
+                href={`https://wa.me/${OWNER_WHATSAPP_NUMBER}?text=${encodeURIComponent(`UPDATE ${lib.slug}`)}`}
+                target="_blank"
+                rel="nofollow noopener"
+                className="mt-3 block text-center text-xs text-muted-foreground underline"
+              >
+                Own this library? Update fees and timings on WhatsApp
+              </a>
+            ) : null}
           </div>
         </aside>
 
