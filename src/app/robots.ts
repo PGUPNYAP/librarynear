@@ -23,7 +23,6 @@ export default function robots(): MetadataRoute.Robots {
           "CCBot",
           "ClaudeBot",
           "GPTBot",
-          "ChatGPT-User",
           "SemrushBot",
           "AhrefsBot",
           "DotBot",
