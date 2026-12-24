@@ -58,6 +58,15 @@ export function cleanName(raw: string): string {
     .trim();
 }
 
+/** Area names from the free map data, minus junk such as "mmmmm" or "PIN 324005". */
+export function cleanArea(raw: string | undefined): string {
+  const area = (raw ?? "").trim();
+  if (!area || /^PIN\s/i.test(area) || area.length < 3) return "";
+  if (/^(.)\1+$/i.test(area.replace(/\s/g, ""))) return "";
+  if (/^[a-z\s]+$/i.test(area) && !/[aeiouy]/i.test(area)) return "";
+  return area;
+}
+
 export function normalizeForMatch(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
@@ -167,15 +176,22 @@ async function main() {
       const [south, west, north, east] = info.bbox;
       const inCity = lat >= south && lat <= north && lng >= west && lng <= east;
       const district = (row["Locality District"] ?? "").trim();
-      const city = inCity || !district ? info.name : titleCase(district.replace(/\s+district$/i, ""));
-      const rawArea = (row["Display Locality"] ?? "").trim();
-      const area = rawArea && !/^PIN\s/i.test(rawArea) ? rawArea : "";
+      // Just outside the box (suburbs, nearby towns) take their district as the city.
+      // Far away means the map position is wrong; keep the city the search was for.
+      const nearBox = lat >= south - 0.5 && lat <= north + 0.5 && lng >= west - 0.5 && lng <= east + 0.5;
+      const city = inCity || !district || !nearBox ? info.name : titleCase(district.replace(/\s+district$/i, ""));
+      const rawArea = cleanArea(row["Display Locality"]);
+      // "Indore City", "Kota", "Jaipur Municipal Corporation" say nothing about where in the city.
+      const area = new RegExp(`^${info.name}(\\s+(city|tehsil|municipal corporation|nagar nigam))?$`, "i").test(rawArea) ? "" : rawArea;
       const address = (row["Formatted Address"] ?? "").trim();
       const pin = /\b(\d{6})\b(?!.*\b\d{6}\b)/.exec(address)?.[1] ?? row["Pin Code"] ?? "";
       const displayName = area && !name.toLowerCase().includes(area.toLowerCase()) ? `${name}, ${area}` : name;
 
-      let slug = slugBase(name, area || city) || `library-${cityKey}`;
-      for (let n = 2; slugs.has(slug); n++) slug = `${slugBase(name, area || city)}-${n}`;
+      // Add the area (or city) to the address unless the name already has it.
+      const place = area || city;
+      const base = (name.toLowerCase().includes(place.toLowerCase()) ? slugBase(name) : slugBase(name, place)) || `library-${cityKey}`;
+      let slug = base;
+      for (let n = 2; slugs.has(slug); n++) slug = `${base}-${n}`;
       slugs.add(slug);
       if (placeId) placeIds.add(placeId);
       const key = cell(lat, lng);
@@ -202,13 +218,13 @@ async function main() {
         created_source: "scrape_2026_12",
         is_active: true,
       });
-      note(inCity ? "added" : `added (outside ${info.name}: city set to ${city})`, slug);
+      note(inCity ? "added" : city === info.name ? "added (map position outside the city)" : `added (outside ${info.name}: city set to ${city})`, slug);
       added++;
     }
     console.log(`${info.name}: ${added} to add, ${skipped} already listed or unusable (of ${parsed.data.length} scraped)`);
   }
 
-  const reportPath = path.resolve("reports", `ingest-new-cities-${APPLY ? "applied" : "dry-run"}.csv`);
+  const reportPath = path.resolve("reports", `ingest-${CITIES.join("-")}-${APPLY ? "applied" : "dry-run"}.csv`);
   fs.mkdirSync(path.dirname(reportPath), { recursive: true });
   fs.writeFileSync(reportPath, Papa.unparse(report));
   console.log(`Report: ${reportPath}`);
