@@ -101,6 +101,36 @@ async function buildCoachingPlaces(citySlug: string, cityName: string): Promise<
 
 const cachedCoaching = unstable_cache(buildCoachingPlaces, ["aspirant-coaching-places-v2"], { revalidate: 604800, tags: ["library-cards"] });
 
+/** Share of the nearest libraries two near-pages may have in common before they count as the same page. */
+export const NEAR_PAGE_OVERLAP_LIMIT = 0.7;
+const NEAR_PAGE_COMPARE_COUNT = 24;
+
+/**
+ * Coaching institutes cluster, so many near-pages list the same libraries.
+ * Walking the places busiest first, each one either starts a group or joins the
+ * first earlier group whose nearest libraries it mostly shares. Returns each
+ * place's slug mapped to its group's slug: only group leaders are indexed.
+ */
+export function nearPageCanonicals(places: CoachingPlace[]): Map<string, string> {
+  const ordered = [...places].sort((a, b) => b.nearby.length - a.nearby.length || a.slug.localeCompare(b.slug));
+  const leaders: Array<{ slug: string; ids: Set<string> }> = [];
+  const canonical = new Map<string, string>();
+  for (const place of ordered) {
+    const ids = place.nearby.slice(0, NEAR_PAGE_COMPARE_COUNT).map((point) => point.id);
+    const leader = leaders.find((candidate) => {
+      const shared = ids.filter((id) => candidate.ids.has(id)).length;
+      return shared / Math.max(1, Math.min(ids.length, candidate.ids.size)) >= NEAR_PAGE_OVERLAP_LIMIT;
+    });
+    if (leader) {
+      canonical.set(place.slug, leader.slug);
+    } else {
+      leaders.push({ slug: place.slug, ids: new Set(ids) });
+      canonical.set(place.slug, place.slug);
+    }
+  }
+  return canonical;
+}
+
 export function getCoachingPlaces(citySlug: string, cityName: string) {
   return isDev ? buildCoachingPlaces(citySlug, cityName) : cachedCoaching(citySlug, cityName);
 }

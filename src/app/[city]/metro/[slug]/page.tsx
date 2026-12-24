@@ -5,7 +5,7 @@ import { MapPin, Navigation } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase-server";
 import { type LibraryCardData, runLibraryCardQuery, withCardImage } from "@/lib/library-card-data";
 import { logPerf, measureAsync } from "@/lib/perf";
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 import { DeferredSaveButton } from "@/components/deferred-save-button";
 import { IntentLink } from "@/components/intent-link";
 import type { Metadata } from "next";
@@ -30,14 +30,15 @@ async function getLibrariesByMetro(city: string, metro: string): Promise<Library
       .select(selectClause)
       .eq("is_active", true)
       .ilike("city", slugToIlikePattern(city))
-      .ilike("nearest_metro", metro)
+      // "sector-55-56" must match "Sector 55–56" and "Sector 55-56": hyphens match any one character.
+      .ilike("nearest_metro", slugToIlikePattern(metro.toLowerCase().replace(/\s+/g, "-")))
       .order("nearest_metro_distance_km", { ascending: true, nullsFirst: false }),
   );
 }
 
 const getCachedLibrariesByMetro = unstable_cache(
   async (city: string, metro: string) => getLibrariesByMetro(city, metro),
-  ["libraries-by-metro"],
+  ["libraries-by-metro-v2"],
   {
     revalidate: 2592000,
     tags: ["library-cards"],
@@ -72,7 +73,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       url: pageUrl,
       title: `Libraries near ${metro} Metro Station in ${cityLabel} | LibraryNear`,
       description: `Compare study libraries, reading rooms, fees, amenities, and metro access near ${metro} in ${cityLabel}.`,
-      siteName: "LibraryNear",
+      siteName: "LibraryNear", images: DEFAULT_OG_IMAGES,
     },
     twitter: {
       card: "summary_large_image",

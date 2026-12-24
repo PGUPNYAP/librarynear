@@ -1,10 +1,10 @@
 import { getActiveCities } from "@/lib/cities-server";
-import { getCoachingPlaces, getPublishedHubs } from "@/lib/aspirant-pages";
+import { getCoachingPlaces, getPublishedHubs, nearPageCanonicals } from "@/lib/aspirant-pages";
 import "server-only";
 
 import { supabaseServer } from "@/lib/supabase-server";
 import { getSiteUrl } from "@/lib/site-url";
-import { citySlug, toPlaceSlug } from "@/lib/places";
+import { citySlug, hasNonAsciiName, LOCALITY_MIN_TO_INDEX, localityRepeatsCity, TOP_TEN_MIN_TO_INDEX, toPlaceSlug } from "@/lib/places";
 import { amenitySlugsFor, MIN_LIBRARIES_TO_INDEX } from "@/lib/amenities";
 import { isOpen24Hours } from "@/lib/library-seo";
 import { client } from "@/sanity/lib/client";
@@ -127,9 +127,10 @@ export async function buildPlacesEntries(): Promise<SitemapEntry[]> {
 
   for (const row of rows) {
     const city = citySlug(row.city);
-    const localitySlug = toPlaceSlug(row.locality);
-    if (localitySlug) bump(localities, `${city}/locality/${localitySlug}`);
-    const metroSlug = toPlaceSlug(row.nearest_metro);
+    // Names that can't become a plain-ASCII slug would 404, so they are left out.
+    const localitySlug = hasNonAsciiName(row.locality) ? "" : toPlaceSlug(row.locality);
+    if (localitySlug && !localityRepeatsCity(localitySlug, city)) bump(localities, `${city}/locality/${localitySlug}`);
+    const metroSlug = hasNonAsciiName(row.nearest_metro) ? "" : toPlaceSlug(row.nearest_metro);
     if (metroSlug) bump(metros, `${city}/metro/${metroSlug}`);
     if (row.pin_code && /^\d{6}$/.test(row.pin_code)) bump(pincodes, `${city}/pincode/${row.pin_code}`);
     for (const amenity of amenitySlugsFor(row.amenities_text)) {
@@ -144,11 +145,11 @@ export async function buildPlacesEntries(): Promise<SitemapEntry[]> {
       if (count >= min) entries.push({ url: `${base}/${encodeURI(path)}`, changeFrequency: "weekly", priority });
     }
   };
-  // Single-library localities are thin; their library page carries the content.
-  push(localities, 2, 0.7);
-  // Top-10 locality pages are only useful when there is something to rank.
+  // Small areas are thin; their library pages carry the content.
+  push(localities, LOCALITY_MIN_TO_INDEX, 0.7);
+  // Top-10 locality pages are only useful when there are ten to rank.
   for (const [path, count] of localities) {
-    if (count >= 5) {
+    if (count >= TOP_TEN_MIN_TO_INDEX) {
       entries.push({ url: `${base}/${encodeURI(path.replace("/locality/", "/top-10/locality/"))}`, changeFrequency: "weekly", priority: 0.6 });
     }
   }
@@ -183,7 +184,12 @@ export async function buildPagesEntries(): Promise<SitemapEntry[]> {
   for (const city of activeCities) {
     const places = await getCoachingPlaces(city.slug, city.name);
     if (places.length >= 3) entries.push({ url: `${base}/${city.slug}/near`, changeFrequency: "weekly", priority: 0.6 });
-    for (const place of places) entries.push({ url: `${base}/${city.slug}/near/${encodeURI(place.slug)}`, changeFrequency: "weekly", priority: 0.6 });
+    // Only the main page of each group of overlapping near-pages is listed.
+    const canonical = nearPageCanonicals(places);
+    for (const place of places) {
+      if (canonical.get(place.slug) !== place.slug || hasNonAsciiName(place.name)) continue;
+      entries.push({ url: `${base}/${city.slug}/near/${encodeURI(place.slug)}`, changeFrequency: "weekly", priority: 0.6 });
+    }
   }
 
   const rows = await fetchAllPlaceRows();

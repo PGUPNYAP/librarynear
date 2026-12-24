@@ -9,9 +9,31 @@
 export const DEFAULT_CITY_SLUG = "delhi";
 export const DEFAULT_CITY_NAME = "Delhi";
 
+/** An area page is indexed only once it lists this many libraries; smaller ones are thin. */
+export const LOCALITY_MIN_TO_INDEX = 5;
+/** A "Top 10 in <area>" page is indexed only when there are ten libraries to rank. */
+export const TOP_TEN_MIN_TO_INDEX = 10;
+
+/** True when an area shares the city's name ("Meerut, Meerut"): its page would repeat the city page. */
+export function localityRepeatsCity(localitySlug: string, citySlugValue: string): boolean {
+  return !!localitySlug && localitySlug === citySlugValue;
+}
+
 export function toPlaceSlug(value: string | null | undefined): string {
   if (!value) return "";
-  return value.trim().toLowerCase().replace(/\s+/g, "-");
+  return value
+    .trim()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/[^\x00-\x7F]+/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, "-");
+}
+
+/** True when a place name has characters a plain-ASCII slug cannot carry (other than dashes). */
+export function hasNonAsciiName(value: string | null | undefined): boolean {
+  return !!value && /[^\x00-\x7F]/.test(value.replace(/[\u2010-\u2015\u2212]/g, "-"));
 }
 
 export function citySlug(city: string | null | undefined): string {

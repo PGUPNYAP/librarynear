@@ -5,7 +5,7 @@ import { LibraryCardGrid } from "@/components/library-card-grid";
 import { AMENITY_SLUG_ALIASES, getAmenityBySlug, MIN_LIBRARIES_TO_INDEX } from "@/lib/amenities";
 import { resolveCityParam } from "@/lib/cities-server";
 import { getLibrariesByAmenity } from "@/lib/place-pages";
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 import { slugToLabel, toPlaceSlug } from "@/lib/places";
 
 interface PageProps {
@@ -41,7 +41,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description,
     ...(indexable ? { alternates: { canonical: pageUrl } } : {}),
     robots: { index: indexable, follow: true },
-    openGraph: { type: "website", url: pageUrl, title: `${title} | LibraryNear`, description, siteName: "LibraryNear" },
+    openGraph: { type: "website", url: pageUrl, title: `${title} | LibraryNear`, description, siteName: "LibraryNear", images: DEFAULT_OG_IMAGES },
   };
 }
 

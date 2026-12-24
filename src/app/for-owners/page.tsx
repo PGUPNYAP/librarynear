@@ -34,7 +34,7 @@ type OwnerSubmissionRow = {
   fee_plans: Json | null;
 };
 
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 
 export const metadata = {
   title: "List Your Library — For Owners",
@@ -46,7 +46,7 @@ export const metadata = {
     type: "website",
     title: "List Your Library — For Owners",
     description: "List your study library on LibraryNear and reach nearby students searching for reading rooms in Delhi.",
-    siteName: "LibraryNear",
+    siteName: "LibraryNear", images: DEFAULT_OG_IMAGES,
     url: `${getSiteUrl()}/for-owners`,
   },
 };

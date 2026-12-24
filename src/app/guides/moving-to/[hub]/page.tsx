@@ -6,7 +6,7 @@ import { getAspirantHub } from "@/data/aspirant-hubs";
 import { cardsFor, getHubData, getHubFees } from "@/lib/aspirant-pages";
 import { getActiveCityBySlug } from "@/lib/cities-server";
 import { faqPageSchema, formatInr, type FaqItem } from "@/lib/library-seo";
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 
 interface PageProps {
   params: Promise<{ hub: string }>;
@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const url = `${getSiteUrl()}/guides/moving-to/${data.hub.slug}`;
   const title = `${titleFor(data.hub.name, data.hub.exams)}: student guide`;
   const description = `Moving to ${data.hub.name}? ${data.libraries.length} study libraries nearby, the closest metro stations, coaching institutes and a first-week checklist.`;
-  return { title, description, alternates: { canonical: url }, robots: { index: true, follow: true }, openGraph: { type: "article", title, description, url, siteName: "LibraryNear" } };
+  return { title, description, alternates: { canonical: url }, robots: { index: true, follow: true }, openGraph: { type: "article", title, description, url, siteName: "LibraryNear", images: DEFAULT_OG_IMAGES } };
 }
 
 export default async function MovingToGuidePage({ params }: PageProps) {

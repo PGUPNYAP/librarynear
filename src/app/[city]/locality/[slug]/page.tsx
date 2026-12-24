@@ -4,9 +4,9 @@ import { IntentLink } from "@/components/intent-link";
 import { LibraryCardGrid } from "@/components/library-card-grid";
 import { resolveCityParam } from "@/lib/cities-server";
 import { getFeeStats, getLibrariesByLocalitySlug, getLocalityHomeCity } from "@/lib/place-pages";
-import { citySlug, slugToLabel, toPlaceSlug } from "@/lib/places";
+import { citySlug, LOCALITY_MIN_TO_INDEX, localityRepeatsCity, slugToLabel, toPlaceSlug } from "@/lib/places";
 import { formatInr, faqPageSchema, type FaqItem } from "@/lib/library-seo";
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 import { logPerf, measureAsync } from "@/lib/perf";
 
 interface PageProps {
@@ -34,15 +34,18 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return { title: "Page not found", robots: { index: false, follow: true } };
   }
   const { city, libraries, locality } = data;
-  const pageUrl = `${getSiteUrl()}/${city.slug}/locality/${toPlaceSlug(locality)}`;
-  const title = `Best Libraries in ${locality}, ${city.name} (${libraries.length})`;
-  const description = `Compare ${libraries.length} study ${libraries.length === 1 ? "library" : "libraries"} in ${locality}, ${city.name}: fees, timings, photos, reviews and nearest metro.`;
+  // An area named like its city ("Meerut, Meerut") repeats the city page, so it points there.
+  const repeatsCity = localityRepeatsCity(toPlaceSlug(locality), city.slug);
+  const pageUrl = repeatsCity ? `${getSiteUrl()}/${city.slug}` : `${getSiteUrl()}/${city.slug}/locality/${toPlaceSlug(locality)}`;
+  const place = repeatsCity ? city.name : `${locality}, ${city.name}`;
+  const title = `Best Libraries in ${place} (${libraries.length})`;
+  const description = `Compare ${libraries.length} study ${libraries.length === 1 ? "library" : "libraries"} in ${place}: fees, timings, photos, reviews and nearest metro.`;
   return {
     title,
     description,
     alternates: { canonical: pageUrl },
-    robots: { index: libraries.length >= 2, follow: true },
-    openGraph: { type: "website", url: pageUrl, title: `${title} | LibraryNear`, description, siteName: "LibraryNear" },
+    robots: { index: libraries.length >= LOCALITY_MIN_TO_INDEX && !repeatsCity, follow: true },
+    openGraph: { type: "website", url: pageUrl, title: `${title} | LibraryNear`, description, siteName: "LibraryNear", images: DEFAULT_OG_IMAGES },
   };
 }
 

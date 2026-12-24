@@ -1,3 +1,12 @@
+/**
+ * DISABLED (25 Dec 2026). Google's Indexing API is only for job-posting and
+ * live-stream video pages. Pushing library pages through it breaks Google's
+ * terms and can get the key cut off or the site treated as spam. Library pages
+ * reach Google through the sitemaps (/sitemap.xml) instead.
+ */
+console.error("force-index is disabled: Google's Indexing API is only allowed for job postings and live streams. Use the sitemaps.");
+process.exit(1);
+
 import { google } from "googleapis";
 import { createClient } from "@supabase/supabase-js";
 import path from "path";

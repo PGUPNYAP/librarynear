@@ -195,12 +195,20 @@ function buildMetadataDescription(lib: LibraryDetailData, feePlans: FeePlan[]) {
   const startingPrice = getStartingPrice(feePlans);
   const priceLabel = formatCurrency(startingPrice, feePlans[0]?.currency ?? "INR");
 
+  // The name already carries the area ("X, Shaheen Bagh"), so the area is only
+  // added when it is missing. Trailing dots in names would double up.
+  const name = lib.display_name.replace(/[.\s]+$/, "");
+  const area = lib.locality ?? lib.district ?? null;
+  const place = [area && !name.toLowerCase().includes(area.toLowerCase()) ? area : null, lib.city]
+    .filter(Boolean)
+    .join(", ");
+  const reviews = lib.review_count ?? 0;
   return [
-    `Study at ${lib.display_name}`,
-    lib.locality ?? lib.district ?? lib.city,
+    `${name}: a study library in ${place}`,
     lib.nearest_metro ? `Near ${lib.nearest_metro}` : null,
     priceLabel ? `Plans from ${priceLabel}` : null,
-    "See photos, fees, amenities, and directions.",
+    reviews > 0 && lib.aggregate_rating ? `Rated ${Number(lib.aggregate_rating).toFixed(1)} by ${reviews} ${reviews === 1 ? "student" : "students"}` : null,
+    "See photos, fees, timings and directions.",
   ]
     .filter(Boolean)
     .join(". ");

@@ -25,7 +25,7 @@ import {
   type LibrarySearchFilters,
   type SearchCard,
 } from "@/lib/library-search";
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 import { toPlaceSlug } from "@/lib/places";
 import { isValidLatitude, isValidLongitude } from "@/lib/owner-form-validation";
 
@@ -71,7 +71,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
     description,
     alternates: { canonical: canonicalUrl },
     robots: filtered || city.libraryCount < 3 ? { index: false, follow: true } : { index: true, follow: true },
-    openGraph: { type: "website", url: canonicalUrl, title: `${title} | LibraryNear`, description, siteName: "LibraryNear" },
+    openGraph: { type: "website", url: canonicalUrl, title: `${title} | LibraryNear`, description, siteName: "LibraryNear", images: DEFAULT_OG_IMAGES },
   };
 }
 

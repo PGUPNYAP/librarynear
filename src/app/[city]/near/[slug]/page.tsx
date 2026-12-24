@@ -3,9 +3,9 @@ import { notFound } from "next/navigation";
 import { IntentLink } from "@/components/intent-link";
 import { LibraryCardGrid } from "@/components/library-card-grid";
 import { resolveCityParam } from "@/lib/cities-server";
-import { cardsFor, getCoachingPlaces, walkLabel, walkMinutes } from "@/lib/aspirant-pages";
+import { cardsFor, getCoachingPlaces, nearPageCanonicals, walkLabel, walkMinutes } from "@/lib/aspirant-pages";
 import { faqPageSchema, type FaqItem } from "@/lib/library-seo";
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 
 interface PageProps {
   params: Promise<{ city: string; slug: string }>;
@@ -22,18 +22,22 @@ async function load(rawCity: string, slug: string) {
   if (!city) return null;
   const places = await getCoachingPlaces(city.slug, city.name);
   const place = places.find((item) => item.slug === slug);
-  return place ? { city, place, others: places.filter((item) => item.slug !== slug) } : null;
+  if (!place) return null;
+  const canonicalSlug = nearPageCanonicals(places).get(place.slug) ?? place.slug;
+  return { city, place, canonicalSlug, others: places.filter((item) => item.slug !== slug) };
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { city: rawCity, slug } = await params;
   const data = await load(rawCity, slug);
   if (!data) return { title: "Page not found", robots: { index: false, follow: true } };
-  const { city, place } = data;
-  const url = `${getSiteUrl()}/${city.slug}/near/${place.slug}`;
+  const { city, place, canonicalSlug } = data;
+  // Pages that mostly repeat a busier near-page point Google at that one.
+  const url = `${getSiteUrl()}/${city.slug}/near/${canonicalSlug}`;
+  const isLeader = canonicalSlug === place.slug;
   const title = `Libraries near ${place.name}, ${city.name}`;
   const description = `${place.nearby.length} study libraries within walking distance of ${place.name} in ${city.name}. The closest is ${walkLabel(place.nearby[0].km)} away on foot.`;
-  return { title, description, alternates: { canonical: url }, robots: { index: true, follow: true }, openGraph: { type: "website", title, description, url, siteName: "LibraryNear" } };
+  return { title, description, alternates: { canonical: url }, robots: { index: isLeader, follow: true }, openGraph: { type: "website", title, description, url, siteName: "LibraryNear", images: DEFAULT_OG_IMAGES } };
 }
 
 export default async function LibrariesNearCoachingPage({ params }: PageProps) {

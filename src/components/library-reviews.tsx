@@ -55,7 +55,14 @@ export function LibraryReviews({
                   />
                 ))}
               </div>
-              <p className="text-sm font-medium text-gray-500">Listed rating · {reviewCount} review{reviewCount !== 1 ? 's' : ''}</p>
+              <p className="text-sm font-medium text-gray-500">
+                {/* A rating without a review count was read from the map listing; never show "5.0 · 0 reviews". */}
+                {aggregateRating <= 0
+                  ? "No ratings yet"
+                  : reviewCount > 0
+                    ? `Listed rating · ${reviewCount} review${reviewCount !== 1 ? "s" : ""}`
+                    : "Rating from the map listing"}
+              </p>
             </div>
           </div>
 

@@ -5,11 +5,11 @@ import { MapPin, Trophy, Star } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase-server";
 import { type LibraryCardData, runLibraryCardQuery, withCardImage } from "@/lib/library-card-data";
 import { logPerf, measureAsync } from "@/lib/perf";
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 import { DeferredSaveButton } from "@/components/deferred-save-button";
 import { IntentLink } from "@/components/intent-link";
 import type { Metadata } from "next";
-import { slugToIlikePattern, slugToLabel } from "@/lib/places";
+import { localityRepeatsCity, slugToIlikePattern, slugToLabel, TOP_TEN_MIN_TO_INDEX } from "@/lib/places";
 
 interface PageProps {
   params: Promise<{ city: string; slug: string }>;
@@ -29,7 +29,7 @@ async function getTop10LocalityLibraries(city: string, locality: string): Promis
       .select(selectClause)
       .eq("is_active", true)
       .ilike("city", slugToIlikePattern(city))
-      .ilike("locality", locality)
+      .ilike("locality", slugToIlikePattern(locality.toLowerCase().replace(/\s+/g, "-")))
       .order("aggregate_rating", { ascending: false })
       .order("review_count", { ascending: false })
       .limit(10),
@@ -38,7 +38,7 @@ async function getTop10LocalityLibraries(city: string, locality: string): Promis
 
 const getCachedTop10LocalityLibraries = unstable_cache(
   async (city: string, locality: string) => getTop10LocalityLibraries(city, locality),
-  ["libraries-top-10-locality"],
+  ["libraries-top-10-locality-v2"],
   {
     revalidate: 604800,
     tags: ["library-cards"],
@@ -56,19 +56,24 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const cityLabel = slugToLabel(city);
   const siteUrl = getSiteUrl();
   const pageUrl = `${siteUrl}/${city}/top-10/locality/${slug}`;
-  
+  const count = (await getLocalTop10Libraries(city, locality)).length;
+  // "Top 10" only when there are ten to rank, and never "Thane, Thane".
+  const place = localityRepeatsCity(slug, city) ? cityLabel : `${locality}, ${cityLabel}`;
+  const heading = count >= TOP_TEN_MIN_TO_INDEX ? `Top 10 Best Libraries in ${place}` : `Best Libraries in ${place}`;
+
   return {
-    title: `Top 10 Best Libraries in ${locality}, ${cityLabel}`,
-    description: `Discover the top 10 highest-rated study libraries and reading rooms in ${locality}, ${cityLabel}. Compare reviews, fees, and amenities.`,
+    title: heading,
+    description: `The ${count >= TOP_TEN_MIN_TO_INDEX ? "10 highest-rated" : "highest-rated"} study libraries and reading rooms in ${place}. Compare reviews, fees, and amenities.`,
     alternates: {
       canonical: pageUrl,
     },
+    robots: { index: count >= TOP_TEN_MIN_TO_INDEX && !localityRepeatsCity(slug, city), follow: true },
     openGraph: {
       type: "website",
       url: pageUrl,
-      title: `Top 10 Best Libraries in ${locality}, ${cityLabel}`,
-      description: `Discover the top 10 highest-rated study libraries and reading rooms in ${locality}, ${cityLabel}.`,
-      siteName: "LibraryNear",
+      title: heading,
+      description: `The highest-rated study libraries and reading rooms in ${place}.`,
+      siteName: "LibraryNear", images: DEFAULT_OG_IMAGES,
     },
   };
 }
@@ -89,7 +94,9 @@ export default async function Top10LocalityLibrariesPage({ params }: PageProps) 
   const cityLabel = slugToLabel(city);
   const siteUrl = getSiteUrl();
   const pageUrl = `${siteUrl}/${city}/top-10/locality/${slug}`;
-  
+  // Say "Top 10" only when there are ten.
+  const heading = libraries.length >= TOP_TEN_MIN_TO_INDEX ? `Top 10 Libraries in ${locality}` : `Top ${libraries.length} Libraries in ${locality}`;
+
   const jsonLd = [
     {
       "@context": "https://schema.org",
@@ -116,7 +123,7 @@ export default async function Top10LocalityLibrariesPage({ params }: PageProps) 
         {
           "@type": "ListItem",
           position: 4,
-          name: `Top 10 Libraries in ${locality}`,
+          name: heading,
           item: pageUrl,
         },
       ],
@@ -144,7 +151,7 @@ export default async function Top10LocalityLibrariesPage({ params }: PageProps) 
             <Trophy className="h-8 w-8 text-primary" />
           </div>
           <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-gray-900 mb-4">
-            Top 10 Libraries in {locality}
+            {heading}
           </h1>
           <p className="text-lg text-gray-600 max-w-2xl mx-auto">
             We analyzed hundreds of reviews to bring you the highest-rated study spaces in {locality}, {cityLabel}. Here are the top {libraries.length} libraries ranked by student satisfaction.

@@ -5,7 +5,7 @@ import { MapPin } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase-server";
 import { type LibraryCardData, runLibraryCardQuery, withCardImage } from "@/lib/library-card-data";
 import { logPerf, measureAsync } from "@/lib/perf";
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 import { DeferredSaveButton } from "@/components/deferred-save-button";
 import { IntentLink } from "@/components/intent-link";
 import type { Metadata } from "next";
@@ -71,7 +71,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       url: pageUrl,
       title: `Best ${examName} Study Libraries in ${cityLabel}`,
       description: `Compare reading rooms and study libraries for ${examName} preparation in ${cityLabel}.`,
-      siteName: "LibraryNear",
+      siteName: "LibraryNear", images: DEFAULT_OG_IMAGES,
     },
   };
 }

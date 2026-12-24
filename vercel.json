@@ -12,6 +12,10 @@
     {
       "path": "/api/cron/focusx-plans",
       "schedule": "15 21 * * *"
+    },
+    {
+      "path": "/api/cron/warm-pages",
+      "schedule": "7 * * * *"
     }
   ]
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { IntentLink } from "@/components/intent-link";
 import { getActiveCities } from "@/lib/cities-server";
 import { faqPageSchema, type FaqItem } from "@/lib/library-seo";
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 import { getStudyLeaderboard } from "@/lib/study-room";
 import { StudyRoomClient } from "./study-room-client";
 
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   title: "Free online study room with focus timer",
   description: "Study with a free focus timer for UPSC, NEET, JEE, SSC and more. No sign-up. Add your minutes to your area's weekly total and track your streak.",
   alternates: { canonical: url },
-  openGraph: { type: "website", title: "Free online study room with focus timer", url, siteName: "LibraryNear" },
+  openGraph: { type: "website", title: "Free online study room with focus timer", url, siteName: "LibraryNear", images: DEFAULT_OG_IMAGES },
 };
 
 const FAQS: FaqItem[] = [

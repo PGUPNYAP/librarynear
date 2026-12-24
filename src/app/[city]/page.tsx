@@ -5,7 +5,7 @@ import { unstable_cache } from "next/cache";
 import { MapPin } from "lucide-react";
 import { supabaseServer } from "@/lib/supabase-server";
 import { type LibraryCardData, runLibraryCardQuery, withCardImage } from "@/lib/library-card-data";
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 import { DeferredSaveButton } from "@/components/deferred-save-button";
 import { IntentLink } from "@/components/intent-link";
 import { Suspense } from "react";
@@ -75,7 +75,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       url: pageUrl,
       title: `Libraries in ${cityLabel} | LibraryNear`,
       description: `Explore study libraries in ${cityLabel} and browse top localities on LibraryNear.`,
-      siteName: "LibraryNear",
+      siteName: "LibraryNear", images: DEFAULT_OG_IMAGES,
     },
   };
 }

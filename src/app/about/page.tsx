@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Building2, MapPinned, ShieldCheck } from "lucide-react";
 
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, DEFAULT_OG_IMAGES } from "@/lib/site-url";
 
 export const metadata = {
   title: "About LibraryNear — Study Library Directory Delhi",
@@ -15,7 +15,7 @@ export const metadata = {
     title: "About LibraryNear — Study Library Directory Delhi",
     description:
       "Discover reading rooms near you, compare amenities, and shortlist your perfect study space in Delhi.",
-    siteName: "LibraryNear",
+    siteName: "LibraryNear", images: DEFAULT_OG_IMAGES,
     url: `${getSiteUrl()}/about`,
   },
 };
