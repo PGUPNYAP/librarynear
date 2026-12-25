@@ -7,13 +7,9 @@ import { CityPicker, rememberCity, type PickerCity } from "@/components/city-pic
 
 const SHOWN = 6;
 
-function countLabel(count: number) {
-  return `${count.toLocaleString("en-IN")} ${count === 1 ? "library" : "libraries"}`;
-}
-
 /**
  * "Choose your city" on the home page: the biggest cities as one-tap chips with
- * their library counts, then "More cities" for the searchable list.
+ * no library counts, then "More cities" for the searchable list.
  * Picking a city remembers it, so the search bar opens on it next time.
  */
 export function HomeCityChooser({ cities }: { cities: PickerCity[] }) {
@@ -50,7 +46,6 @@ export function HomeCityChooser({ cities }: { cities: PickerCity[] }) {
               </span>
               <span className="leading-tight">
                 <span className="block text-sm font-semibold text-black group-hover:text-primary">{city.name}</span>
-                {city.libraryCount > 0 ? <span className="block text-[11px] text-muted-foreground">{countLabel(city.libraryCount)}</span> : null}
               </span>
             </a>
           </li>

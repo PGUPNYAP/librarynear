@@ -38,8 +38,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const repeatsCity = localityRepeatsCity(toPlaceSlug(locality), city.slug);
   const pageUrl = repeatsCity ? `${getSiteUrl()}/${city.slug}` : `${getSiteUrl()}/${city.slug}/locality/${toPlaceSlug(locality)}`;
   const place = repeatsCity ? city.name : `${locality}, ${city.name}`;
-  const title = `Best Libraries in ${place} (${libraries.length})`;
-  const description = `Compare ${libraries.length} study ${libraries.length === 1 ? "library" : "libraries"} in ${place}: fees, timings, photos, reviews and nearest metro.`;
+  // No count when the area is the whole city: city totals are not shown anywhere.
+  const title = repeatsCity ? `Best Libraries in ${place}` : `Best Libraries in ${place} (${libraries.length})`;
+  const description = repeatsCity
+    ? `Compare study libraries in ${place}: fees, timings, photos, reviews and nearest metro.`
+    : `Compare ${libraries.length} study ${libraries.length === 1 ? "library" : "libraries"} in ${place}: fees, timings, photos, reviews and nearest metro.`;
   return {
     title,
     description,

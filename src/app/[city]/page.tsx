@@ -65,7 +65,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const count = resolved?.libraryCount ?? 0;
   return {
     robots: { index: count >= 3, follow: true },
-    title: `Best Libraries in ${resolved?.name ?? cityLabel} (${count.toLocaleString("en-IN")} listed)`,
+    title: `Best Libraries in ${resolved?.name ?? cityLabel}`,
     description: `Find the best study libraries in ${cityLabel}. Explore top localities, compare amenities and fees, and discover verified library listings near you.`,
     alternates: {
       canonical: pageUrl,

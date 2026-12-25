@@ -64,7 +64,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   const title = filters.q
     ? `“${filters.q}” libraries in ${city.name}`
     : `Study libraries in ${filters.locality ? `${filters.locality}, ` : ""}${city.name}${detail ? ` ${detail}` : ""}`;
-  const description = `Search and filter ${city.libraryCount.toLocaleString("en-IN")} study libraries in ${city.name} by amenities, monthly fees, opening hours, rating and locality.`;
+  const description = `Search and filter study libraries in ${city.name} by amenities, monthly fees, opening hours, rating and locality.`;
 
   return {
     title,
