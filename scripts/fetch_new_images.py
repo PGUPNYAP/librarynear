@@ -4,7 +4,8 @@ fetch_new_images.py
 Fill in photos for active listings that have none.
 
 Reuses the Google Maps photo finder in fetch_images.py, then:
-  * shrinks each photo to at most 1280 px wide and about 90 KB (WebP),
+  * asks Google for its 2048 px size and keeps the original when it is
+    500 KB or less; otherwise re-saves as JPEG (quality 90 down) under 500 KB,
   * uploads to the ImageKit account in IMAGEKIT_NEW_PRIVATE_KEY
     (falls back to IMAGEKIT_PRIVATE_KEY),
   * only ADDS rows to library_images; it never deletes photos.
@@ -42,9 +43,23 @@ NEW_KEY = os.environ.get("IMAGEKIT_NEW_PRIVATE_KEY", "").strip()
 if NEW_KEY:
     base.IK_PRIVATE_KEY = NEW_KEY
 
-MAX_WIDTH = 1280
-TARGET_BYTES = 90_000
+MAX_WIDTH = 2048
+TARGET_BYTES = 500_000
 MIN_SOURCE_WIDTH = 400
+
+
+def bigger_google_url(url: str) -> tuple[str | None, str | None]:
+    candidate = (url or "").strip()
+    if "googleusercontent" not in candidate:
+        return None, None
+    stem = candidate.split("=")[0]
+    if not stem.startswith("http"):
+        return None, None
+    return stem, f"{stem}=w2048-h1536-k-no"
+
+
+# Ask Google for its larger size everywhere fetch_images builds photo URLs.
+base.normalize_google_image_url = bigger_google_url
 
 
 def shrink(data: bytes) -> bytes | None:
@@ -57,12 +72,14 @@ def shrink(data: bytes) -> bytes | None:
     if img.width < MIN_SOURCE_WIDTH:
         print(f"    [Skip] too small ({img.width}px)", flush=True)
         return None
+    if len(data) <= TARGET_BYTES and img.width <= MAX_WIDTH:
+        return data  # already small enough: keep Google's original untouched
     if img.width > MAX_WIDTH:
         img = img.resize((MAX_WIDTH, round(img.height * MAX_WIDTH / img.width)), Image.LANCZOS)
     out = b""
-    for quality in (78, 70, 62, 54, 46):
+    for quality in (90, 85, 80, 74, 68, 60):
         buf = io.BytesIO()
-        img.save(buf, "WEBP", quality=quality, method=5)
+        img.save(buf, "JPEG", quality=quality, optimize=True, progressive=True)
         out = buf.getvalue()
         if len(out) <= TARGET_BYTES:
             break
@@ -88,7 +105,10 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--per-library", type=int, default=2)
     parser.add_argument("--city", default=None)
+    parser.add_argument("--max-kb", type=int, default=500)
     args = parser.parse_args()
+    global TARGET_BYTES
+    TARGET_BYTES = args.max_kb * 1000
 
     libraries = base.fetch_all_rows(
         "library_branches",
@@ -135,7 +155,7 @@ def main() -> None:
                     if digest in seen:
                         continue
                     seen.add(digest)
-                    url = base.upload_to_imagekit(small, f"photo_{i}.webp", f"/libraries/{lib['id']}")
+                    url = base.upload_to_imagekit(small, f"photo_{i}.jpg", f"/libraries/{lib['id']}")
                     if url:
                         uploaded.append(url)
                         total_bytes += len(small)
