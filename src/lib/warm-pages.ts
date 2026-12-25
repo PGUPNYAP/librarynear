@@ -1,30 +1,28 @@
 import "server-only";
 
-import {
-  buildLibraryEntries,
-  buildPagesEntries,
-  buildPlacesEntries,
-  getSitemapPartNames,
-} from "@/lib/sitemap-data";
+import { getSitemapPartNames } from "@/lib/sitemap-data";
+import { getActiveCities } from "@/lib/cities-server";
 import { getSiteUrl } from "@/lib/site-url";
 
 /**
- * Pages are rendered on first visit and then cached, but every deploy starts
- * with an empty cache, so Googlebot used to get the slow (2–4 s) first render
- * on most library pages. Warming requests each sitemap page once ahead of time.
+ * Every deploy starts with an empty page cache. Warming all ~20,000 pages
+ * after each deploy cost real money (a render plus cache writes per page), so
+ * only the pages that are slow to build or that most visits start from are
+ * warmed: the sitemap files (6–28 s each when cold, and Googlebot reads them
+ * first), the home page, the city list and each city's page. Library and area
+ * pages render on first visit and then stay cached for 30 days.
  */
 
-export const WARM_CHUNK_SIZE = 1500;
-const WARM_CONCURRENCY = 24;
-const WARM_REQUEST_TIMEOUT_MS = 25_000;
+const WARM_CONCURRENCY = 6;
+const WARM_REQUEST_TIMEOUT_MS = 30_000;
 
-/** Every page listed in the sitemaps: libraries first, then area and city pages. */
-export async function listWarmUrls(): Promise<string[]> {
-  const parts = await getSitemapPartNames();
-  const libraryParts = parts.filter((part) => part.startsWith("libraries-")).map((part) => Number(part.split("-")[1]));
-  const libraries = (await Promise.all(libraryParts.map((part) => buildLibraryEntries(part)))).flat();
-  const [places, pages] = await Promise.all([buildPlacesEntries(), buildPagesEntries()]);
-  return [...libraries, ...places, ...pages].map((entry) => entry.url);
+/** Home, the city list and every city page with enough listings to be indexed. */
+export function keyPageUrls(base: string, cities: Array<{ slug: string; libraryCount: number }>): string[] {
+  return [`${base}/`, `${base}/cities`, ...cities.filter((city) => city.libraryCount >= 3).map((city) => `${base}/${city.slug}`)];
+}
+
+export async function listKeyUrls(): Promise<string[]> {
+  return keyPageUrls(getSiteUrl(), await getActiveCities());
 }
 
 /** The sitemap files themselves, which take 6–28 s to build when not cached. */
@@ -32,13 +30,6 @@ export async function listSitemapUrls(): Promise<string[]> {
   const base = getSiteUrl();
   const parts = await getSitemapPartNames();
   return [`${base}/sitemap.xml`, ...parts.map((part) => `${base}/sitemaps/${part}.xml`)];
-}
-
-/** Which slice of the list this run warms: the hour picks it, so the whole list rolls through every few hours. */
-export function chunkForHour(total: number, hourIndex: number, size = WARM_CHUNK_SIZE) {
-  const chunks = Math.max(1, Math.ceil(total / size));
-  const chunk = ((hourIndex % chunks) + chunks) % chunks;
-  return { chunk, chunks, start: chunk * size, end: Math.min(total, (chunk + 1) * size) };
 }
 
 export type WarmResult = { requested: number; hit: number; rendered: number; failed: number; failures: string[] };

@@ -9,7 +9,7 @@ vi.mock("@/sanity/lib/client", () => ({ client: {} }));
 import { hasNonAsciiName, localityRepeatsCity, toPlaceSlug } from "@/lib/places";
 import { nearPageCanonicals, type CoachingPlace } from "@/lib/aspirant-pages";
 import { buildPlacesEntries } from "@/lib/sitemap-data";
-import { chunkForHour } from "@/lib/warm-pages";
+import { keyPageUrls } from "@/lib/warm-pages";
 
 function place(slug: string, ids: string[]): CoachingPlace {
   return { slug, name: slug, lat: 0, lng: 0, nearby: ids.map((id, index) => ({ id, km: index / 100 }) as CoachingPlace["nearby"][number]) };
@@ -84,11 +84,11 @@ describe("area pages in the sitemap", () => {
 });
 
 describe("cache warming", () => {
-  it("rolls through every slice of the list hour by hour", () => {
-    const seen = new Set<number>();
-    for (let hour = 0; hour < 11; hour += 1) seen.add(chunkForHour(15_800, hour).chunk);
-    expect(seen.size).toBe(11);
-    expect(chunkForHour(15_800, 10).end).toBe(15_800);
-    expect(chunkForHour(0, 5)).toMatchObject({ start: 0, end: 0 });
+  it("warms only home, the city list and indexable city pages", () => {
+    const urls = keyPageUrls("https://x.com", [
+      { slug: "delhi", libraryCount: 3971 },
+      { slug: "tiny", libraryCount: 2 },
+    ]);
+    expect(urls).toEqual(["https://x.com/", "https://x.com/cities", "https://x.com/delhi"]);
   });
 });

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { chunkForHour, listSitemapUrls, listWarmUrls, warmUrls } from "@/lib/warm-pages";
+import { listKeyUrls, listSitemapUrls, warmUrls } from "@/lib/warm-pages";
 
 /**
- * Hourly (Vercel Cron): keep every sitemap page and the sitemap files cached,
- * so Google gets the fast cached copy instead of a first render. Each run warms
- * one rolling slice of the list; pages already cached answer in a fraction of a second.
+ * Daily (Vercel Cron): warm the sitemap files and the key pages (home, city
+ * list, city pages). Library and area pages are not warmed: rendering all of
+ * them after every deploy cost more than it was worth. See src/lib/warm-pages.ts.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -18,12 +18,6 @@ export async function GET(request: Request) {
   const startedAt = Date.now();
   const deadline = startedAt + 270_000;
   const sitemaps = await warmUrls(await listSitemapUrls(), deadline);
-  const urls = await listWarmUrls();
-  const url = new URL(request.url);
-  const forced = url.searchParams.get("chunk");
-  const hourIndex = forced !== null && /^\d+$/.test(forced) ? Number(forced) : Math.floor(startedAt / 3_600_000);
-  const slice = chunkForHour(urls.length, hourIndex);
-  const pages = await warmUrls(urls.slice(slice.start, slice.end), deadline);
-
-  return NextResponse.json({ ok: true, total: urls.length, ...slice, sitemaps, pages, seconds: Math.round((Date.now() - startedAt) / 1000) });
+  const pages = await warmUrls(await listKeyUrls(), deadline);
+  return NextResponse.json({ ok: true, sitemaps, pages, seconds: Math.round((Date.now() - startedAt) / 1000) });
 }
