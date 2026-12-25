@@ -97,7 +97,14 @@ def add_images(library_id: str, display_name: str, urls: list[str]) -> None:
         }
         for i, url in enumerate(urls)
     ]
-    base.supabase.table("library_images").insert(records).execute()
+    for attempt in range(5):
+        try:
+            base.supabase.table("library_images").insert(records).execute()
+            return
+        except Exception as exc:
+            print(f"    [DB retry {attempt + 1}] {exc}", flush=True)
+            time.sleep(5 * (attempt + 1))
+    raise RuntimeError("could not save photo rows after 5 tries")
 
 
 def main() -> None:
@@ -168,7 +175,11 @@ def main() -> None:
                         break
 
                 if uploaded:
-                    add_images(lib["id"], display, uploaded)
+                    try:
+                        add_images(lib["id"], display, uploaded)
+                    except Exception as exc:
+                        print(f"  [Error] {exc}", flush=True)
+                        continue
                     saved_libs += 1
                     saved_photos += len(uploaded)
                     print(f"  -> saved {len(uploaded)} photos", flush=True)
