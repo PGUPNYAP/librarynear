@@ -1,8 +1,8 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase-server";
-import { buildLibraryFeePlanInsertRows, type LibraryPlanDraft } from "@/lib/library-plans";
+import { buildLibraryFeePlanInsertRows } from "@/lib/library-plans";
+import { emptyLibraryFormValues, planRowsToDrafts, validateLibraryForm, type PlanRow } from "@/lib/library-form";
 import { refreshLibraryProfileCompletenessScore } from "@/lib/library-profile-score-server";
 import { getLibraryCacheTarget, revalidateLibraryContent } from "@/lib/revalidate-library-content";
 import { logLibraryActivity } from "@/lib/library-activity";
@@ -10,100 +10,80 @@ import { rateLimit } from "@/lib/rate-limit";
 import { findOutreach, outreachDb } from "@/lib/owner-outreach";
 
 const db = outreachDb;
-
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function readInt(form: FormData, key: string, min: number, max: number): number | null {
-  const raw = String(form.get(key) ?? "").replace(/[^\d]/g, "");
-  if (!raw) return null;
-  const value = Number(raw);
-  return value >= min && value <= max ? value : null;
-}
+export type OwnerUpdateInput = {
+  hoursMode: "set" | "24h" | "unknown";
+  opening: string;
+  closing: string;
+  seats: string;
+  note: string;
+  plans: PlanRow[];
+  /** The owner removed every plan on purpose. */
+  removeAllPlans: boolean;
+};
 
-function monthlyPlan(price: number, seat: "reserved" | "unreserved", hoursPerDay: number): LibraryPlanDraft {
-  return {
-    plan_category: "regular",
-    duration_key: "1_month",
-    duration_label: "1 Month",
-    seat_type: seat,
-    hours_per_day: hoursPerDay,
-    description: "",
-    base_price: price,
-    discount_percentage: 0,
-    discounted_price: price,
-    offer_name: "",
-  };
-}
+export type OwnerUpdateResult = { ok: true } | { ok: false; error: string };
 
-export async function saveOwnerUpdate(token: string, form: FormData) {
-  const limit = await rateLimit(token, { id: "owner-update", maxRequests: 10, windowMs: 60 * 60 * 1000 });
-  if (!limit.success) redirect(`/owner-update/${token}?error=busy`);
+export async function saveOwnerUpdate(token: string, input: OwnerUpdateInput): Promise<OwnerUpdateResult> {
+  const limit = await rateLimit(token, { id: "owner-update", maxRequests: 20, windowMs: 60 * 60 * 1000 });
+  if (!limit.success) return { ok: false, error: "Too many saves. Please wait a few minutes. / थोड़ी देर बाद कोशिश करें।" };
 
   const outreach = await findOutreach(token);
-  if (!outreach) redirect(`/owner-update/${token}`);
+  if (!outreach) return { ok: false, error: "This link has expired. Reply on WhatsApp for a new one." };
 
-  const open24 = form.get("open_24h") === "on";
-  const opening = String(form.get("opening_time") ?? "");
-  const closing = String(form.get("closing_time") ?? "");
-  const hoursGiven = open24 || (TIME.test(opening) && TIME.test(closing));
-  const seats = readInt(form, "total_seats", 1, 2000);
-  const feeUnreserved = readInt(form, "fee_unreserved", 100, 50000);
-  const feeReserved = readInt(form, "fee_reserved", 100, 50000);
-  const note = String(form.get("note") ?? "").slice(0, 1000).trim();
+  // Same plan rules as the owner and staff forms.
+  const rows = Array.isArray(input.plans) ? input.plans.slice(0, 50) : [];
+  const check = validateLibraryForm({ ...emptyLibraryFormValues(), plans: rows }, { mode: "staff" });
+  const planProblem = Object.entries(check).find(([key]) => key.startsWith("plans"));
+  if (planProblem) return { ok: false, error: planProblem[1] };
+  const drafts = planRowsToDrafts(rows);
 
-  if (!hoursGiven && !seats && !feeUnreserved && !feeReserved && !note) {
-    redirect(`/owner-update/${token}?error=empty`);
-  }
+  const hoursGiven = input.hoursMode === "24h" || (input.hoursMode === "set" && TIME.test(input.opening) && TIME.test(input.closing));
+  if (input.hoursMode === "set" && !hoursGiven) return { ok: false, error: "Enter both opening and closing time. / खुलने और बंद होने का समय भरें।" };
+  const seatsRaw = String(input.seats ?? "").replace(/\D/g, "");
+  const seats = seatsRaw ? Number(seatsRaw) : null;
+  if (seats !== null && (seats < 1 || seats > 2000)) return { ok: false, error: "Seats should be between 1 and 2000." };
+  const note = String(input.note ?? "").slice(0, 1000).trim();
+  const changePlans = drafts.length > 0 || input.removeAllPlans;
+
+  if (!hoursGiven && !seats && !note && !changePlans) return { ok: false, error: "Fill at least one thing. / कम से कम एक जानकारी भरें।" };
 
   const libraryId = outreach.library_branch_id;
-  const previousTarget = await getLibraryCacheTarget(libraryId);
   const { data: library } = await supabaseServer
     .from("library_branches")
-    .select("display_name, whatsapp_number")
+    .select("display_name, whatsapp_number, focusx_library_id")
     .eq("id", libraryId)
     .maybeSingle();
+  if (!library) return { ok: false, error: "We couldn't find this listing." };
+  if (changePlans && library.focusx_library_id) {
+    return { ok: false, error: "This library takes bookings on FocusX. Change plans in the FocusX dashboard and they update here by themselves." };
+  }
 
+  const previousTarget = await getLibraryCacheTarget(libraryId);
   const changes: Record<string, unknown> = { last_owner_updated_at: new Date().toISOString() };
   if (hoursGiven) {
-    changes.opening_time = open24 ? "00:00" : opening;
-    changes.closing_time = open24 ? "00:00" : closing;
+    changes.opening_time = input.hoursMode === "24h" ? "00:00" : input.opening;
+    changes.closing_time = input.hoursMode === "24h" ? "00:00" : input.closing;
   }
   if (seats) changes.total_seats = seats;
-  if (!library?.whatsapp_number) changes.whatsapp_number = outreach.phone_e164;
+  if (!library.whatsapp_number) changes.whatsapp_number = outreach.phone_e164;
 
   const { error: updateError } = await supabaseServer.from("library_branches").update(changes as never).eq("id", libraryId);
   if (updateError) {
     console.error("Owner update failed:", updateError.message);
-    redirect(`/owner-update/${token}?error=save`);
+    return { ok: false, error: "We couldn't save that. Please try again." };
   }
 
-  // Fees go live only when the listing has no plans yet; otherwise staff compare first.
-  let feesApplied = false;
-  const plans: LibraryPlanDraft[] = [];
-  if (feeUnreserved || feeReserved) {
-    let hoursPerDay = 12;
-    if (open24) hoursPerDay = 24;
-    else if (hoursGiven) {
-      const [oh, om] = opening.split(":").map(Number);
-      const [ch, cm] = closing.split(":").map(Number);
-      const span = (ch * 60 + cm - (oh * 60 + om) + 1440) % 1440;
-      hoursPerDay = Math.min(24, Math.max(1, Math.round(span / 60)));
-    }
-    if (feeUnreserved) plans.push(monthlyPlan(feeUnreserved, "unreserved", hoursPerDay));
-    if (feeReserved) plans.push(monthlyPlan(feeReserved, "reserved", hoursPerDay));
-
-    const { count } = await supabaseServer
-      .from("library_fee_plans")
-      .select("id", { count: "exact", head: true })
-      .eq("library_branch_id", libraryId)
-      .eq("is_active", true);
-    if (!count) {
-      const { error } = await supabaseServer.rpc(
-        "replace_library_fee_plans" as never,
-        { p_library_branch_id: libraryId, p_plans: buildLibraryFeePlanInsertRows(plans, libraryId) } as never,
-      );
-      if (error) console.error("Owner fee plans failed:", error.message);
-      else feesApplied = true;
+  if (changePlans) {
+    // The link went to the listing's own number, so the owner's list replaces the old one.
+    const { error } = await supabaseServer.rpc(
+      "replace_library_fee_plans" as never,
+      { p_library_branch_id: libraryId, p_plans: buildLibraryFeePlanInsertRows(drafts, libraryId) } as never,
+    );
+    if (error) {
+      console.error("Owner fee plans failed:", error.message);
+      return { ok: false, error: "Timings saved, but the plans didn't. Please press Save again." };
     }
   }
 
@@ -112,13 +92,10 @@ export async function saveOwnerUpdate(token: string, form: FormData) {
     outreach_id: outreach.id,
     phone_e164: outreach.phone_e164,
     kind: "form",
-    payload: { open24, opening, closing, seats, feeUnreserved, feeReserved, note, feesApplied },
+    payload: { hoursMode: input.hoursMode, opening: input.opening, closing: input.closing, seats, note, plans: drafts, removeAllPlans: input.removeAllPlans },
     applied: true,
   });
-  await db
-    .from("library_owner_outreach")
-    .update({ status: "updated", owner_updated_at: new Date().toISOString() })
-    .eq("id", outreach.id);
+  await db.from("library_owner_outreach").update({ status: "updated", owner_updated_at: new Date().toISOString() }).eq("id", outreach.id);
 
   await refreshLibraryProfileCompletenessScore(libraryId);
   revalidateLibraryContent(previousTarget);
@@ -126,18 +103,16 @@ export async function saveOwnerUpdate(token: string, form: FormData) {
   await logLibraryActivity({
     libraryBranchId: libraryId,
     actionType: "owner_whatsapp_update",
-    changedFields: [...Object.keys(changes), ...(feesApplied ? ["fee_plans"] : [])],
-    notes: `Owner of ${library?.display_name ?? "library"} updated details from the WhatsApp link.${
-      (feeUnreserved || feeReserved) && !feesApplied ? " Fees saved for review (listing already had plans)." : ""
-    }${note ? ` Note: ${note}` : ""}`,
+    changedFields: [...Object.keys(changes), ...(changePlans ? ["fee_plans"] : [])],
+    notes: `Owner of ${library.display_name} updated details from the WhatsApp link (${drafts.length} plan${drafts.length === 1 ? "" : "s"}).${note ? ` Note: ${note}` : ""}`,
   });
 
-  redirect(`/owner-update/${token}?saved=1`);
+  return { ok: true };
 }
 
-export async function markNotMyLibrary(token: string) {
+export async function markNotMyLibrary(token: string): Promise<OwnerUpdateResult> {
   const outreach = await findOutreach(token);
-  if (!outreach) redirect(`/owner-update/${token}`);
+  if (!outreach) return { ok: false, error: "This link has expired." };
   await db.from("library_owner_outreach").update({ status: "wrong_number" }).eq("id", outreach.id);
   await db.from("whatsapp_opt_outs").upsert({ phone_e164: outreach.phone_e164, reason: "not_my_library" });
   await db.from("library_owner_updates").insert({
@@ -146,5 +121,5 @@ export async function markNotMyLibrary(token: string) {
     phone_e164: outreach.phone_e164,
     kind: "not_my_library",
   });
-  redirect(`/owner-update/${token}?removed=1`);
+  return { ok: true };
 }

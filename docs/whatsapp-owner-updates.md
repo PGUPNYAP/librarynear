@@ -10,9 +10,14 @@ which only you can do.
 1. `scripts/whatsapp-outreach.ts` picks listings that have a **mobile** number
    but no fees and no timings, and sends them an approved WhatsApp template
    with a button that opens `https://www.librarynear.com/owner-update/<token>`.
-2. The owner fills the form (Hindi + English). Timings and seats go live
-   right away. Fees go live right away when the listing has no plans yet;
-   if it already has plans, the new fees are saved for the team to compare.
+2. The owner fills the form (Hindi + English): timings, seats, and **every
+   fee plan** in the same plan editor the owner and staff forms use (1 to 12
+   months, fixed or any seat, hours a day for shift plans, discount, offer
+   name, a note). It opens with the listing's current plans filled in, and
+   checks plans with the same rules as the other forms. On Save, everything
+   goes live at once and the owner's plan list replaces the old one (the link
+   went to the listing's own number). Removing every plan asks to confirm.
+   FocusX libraries are skipped: their plans come from FocusX.
 3. Replies come back through `/api/whatsapp/webhook`:
    - "STOP" / "band karo" → number is never messaged again.
    - "Not my library" / "wrong number" → same, and the listing is flagged.
