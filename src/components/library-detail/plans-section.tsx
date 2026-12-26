@@ -44,7 +44,8 @@ function PlanCard({ plan, price, cheapest, today }: { plan: PlanForDisplay; pric
   const windows = readWindows(plan.slots);
   const badge = (highlight && plan.offer_name) || price.offer?.badge || null;
   const saving = price.offer ? offerLabel(price.offer) : price.discountPercent > 0 ? `${price.discountPercent}% off` : null;
-  const name = plan.title?.trim() || (highlight ? plan.offer_name?.trim() : "") || length;
+  // The offer label is already the badge, so the plan is named by its length.
+  const name = plan.title?.trim() || length;
   const saleEnds = highlight && plan.sale_ends_on && plan.sale_ends_on >= today ? shortDay(plan.sale_ends_on) : null;
 
   return (
