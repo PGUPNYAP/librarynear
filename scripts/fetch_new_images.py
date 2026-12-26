@@ -113,6 +113,7 @@ def main() -> None:
     parser.add_argument("--per-library", type=int, default=2)
     parser.add_argument("--city", default=None)
     parser.add_argument("--max-kb", type=int, default=500)
+    parser.add_argument("--shard", default=None, help="i/N: take every Nth listing starting at i (0-based), to run N copies at once")
     args = parser.parse_args()
     global TARGET_BYTES
     TARGET_BYTES = args.max_kb * 1000
@@ -128,6 +129,9 @@ def main() -> None:
         and (not args.city or (lib.get("city") or "").lower() == args.city.lower())
     ]
     todo.sort(key=lib_order)
+    if args.shard:
+        i, n_shards = (int(x) for x in args.shard.split("/"))
+        todo = todo[i::n_shards]
     if args.limit:
         todo = todo[: args.limit]
     print(f"{len(todo)} active listings need photos.", flush=True)
