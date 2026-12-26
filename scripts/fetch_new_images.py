@@ -130,6 +130,16 @@ def shrink(data: bytes) -> bytes | None:
     return out
 
 
+def already_has_photos(library_id: str) -> bool:
+    """Last check before uploading, in case another copy saved photos meanwhile."""
+    try:
+        rows = (base.supabase.table("library_images").select("id")
+                .eq("library_branch_id", library_id).limit(1).execute().data)
+        return bool(rows)
+    except Exception:
+        return False
+
+
 def add_images(library_id: str, display_name: str, urls: list[str]) -> None:
     records = [
         {
@@ -185,7 +195,11 @@ def main() -> None:
     todo.sort(key=lib_order)
     if args.shard:
         i, n_shards = (int(x) for x in args.shard.split("/"))
-        todo = todo[i::n_shards]
+        # Split by listing id, not by position: each copy builds its own list a
+        # few seconds apart, so positions shift and two copies could pick the
+        # same listing and upload its photos twice.
+        todo = [lib for lib in todo
+                if int(hashlib.sha1(lib["id"].encode()).hexdigest(), 16) % n_shards == i]
     if args.limit:
         todo = todo[: args.limit]
     print(f"{len(todo)} active listings need photos.", flush=True)
@@ -201,6 +215,9 @@ def main() -> None:
                 name = (lib.get("name") or lib.get("display_name") or "").strip()
                 display = (lib.get("display_name") or name or "Library").strip()
                 print(f"[{n}/{len(todo)}] {display}, {lib.get('city')}", flush=True)
+                if already_has_photos(lib["id"]):
+                    print("  -> already has photos, skipped", flush=True)
+                    continue
                 try:
                     found = base.scrape_google_maps_images(
                         page, name, display, (lib.get("locality") or "").strip(),
