@@ -43,6 +43,33 @@ NEW_KEY = os.environ.get("IMAGEKIT_NEW_PRIVATE_KEY", "").strip()
 if NEW_KEY:
     base.IK_PRIVATE_KEY = NEW_KEY
 
+SITE_URL = os.environ.get("SITE_URL", "https://www.librarynear.com").rstrip("/")
+REVALIDATE_SECRET = os.environ.get("REVALIDATE_SECRET", "").strip()
+
+
+def refresh_pages(ids: list[str], lists: bool = False) -> None:
+    """Tell the live site to rebuild these library pages (they are cached for 30 days)."""
+    if not ids or not REVALIDATE_SECRET:
+        return
+    for start in range(0, len(ids), 200):
+        chunk = ids[start:start + 200]
+        for attempt in range(3):
+            try:
+                r = base.HTTP.post(
+                    f"{SITE_URL}/api/cron/revalidate-libraries",
+                    json={"ids": chunk, "lists": lists and start + 200 >= len(ids)},
+                    headers={"Authorization": f"Bearer {REVALIDATE_SECRET}"},
+                    timeout=60,
+                )
+                if r.ok:
+                    print(f"  (site told to rebuild {len(chunk)} pages)", flush=True)
+                    break
+                print(f"  [Refresh {r.status_code}] {r.text[:200]}", flush=True)
+            except Exception as exc:
+                print(f"  [Refresh error] {exc}", flush=True)
+            time.sleep(5)
+
+
 MAX_WIDTH = 2048
 TARGET_BYTES = 500_000
 MIN_SOURCE_WIDTH = 400
@@ -113,10 +140,18 @@ def main() -> None:
     parser.add_argument("--per-library", type=int, default=2)
     parser.add_argument("--city", default=None)
     parser.add_argument("--max-kb", type=int, default=500)
+    parser.add_argument("--refresh-since", default=None, help="YYYY-MM-DD: only ask the site to rebuild pages of listings that got photos since then, then exit")
     parser.add_argument("--shard", default=None, help="i/N: take every Nth listing starting at i (0-based), to run N copies at once")
     args = parser.parse_args()
     global TARGET_BYTES
     TARGET_BYTES = args.max_kb * 1000
+
+    if args.refresh_since:
+        rows = base.fetch_all_rows("library_images", "library_branch_id,created_at")
+        ids = sorted({r["library_branch_id"] for r in rows if (r.get("created_at") or "") >= args.refresh_since})
+        print(f"Asking the site to rebuild {len(ids)} library pages.", flush=True)
+        refresh_pages(ids, lists=True)
+        return
 
     libraries = base.fetch_all_rows(
         "library_branches",
@@ -137,6 +172,7 @@ def main() -> None:
     print(f"{len(todo)} active listings need photos.", flush=True)
 
     saved_libs = saved_photos = total_bytes = failed_uploads = 0
+    pending_refresh: list[str] = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=base.HEADLESS)
         context = browser.new_context(locale="en-US")
@@ -185,6 +221,10 @@ def main() -> None:
                         print(f"  [Error] {exc}", flush=True)
                         continue
                     saved_libs += 1
+                    pending_refresh.append(lib["id"])
+                    if len(pending_refresh) >= 20:
+                        refresh_pages(pending_refresh)
+                        pending_refresh = []
                     saved_photos += len(uploaded)
                     print(f"  -> saved {len(uploaded)} photos", flush=True)
                 else:
@@ -198,6 +238,7 @@ def main() -> None:
         finally:
             context.close()
             browser.close()
+            refresh_pages(pending_refresh, lists=True)
     print(f"Done: {saved_libs} listings got {saved_photos} photos, {total_bytes / 1e6:.1f} MB.", flush=True)
 
 
