@@ -70,6 +70,23 @@ def refresh_pages(ids: list[str], lists: bool = False) -> None:
             time.sleep(5)
 
 
+# Listings already searched with no photo found; skipped on later runs.
+TRIED_FILE = Path(os.environ.get("PHOTO_TRIED_FILE") or Path(__file__).resolve().parent.parent / "scratch" / "photo-tried.txt")
+
+
+def load_tried() -> set[str]:
+    try:
+        return set(TRIED_FILE.read_text(encoding="utf-8").split())
+    except FileNotFoundError:
+        return set()
+
+
+def mark_tried(library_id: str) -> None:
+    TRIED_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with TRIED_FILE.open("a", encoding="utf-8") as fh:
+        fh.write(library_id + "\n")
+
+
 MAX_WIDTH = 2048
 TARGET_BYTES = 500_000
 MIN_SOURCE_WIDTH = 400
@@ -140,6 +157,7 @@ def main() -> None:
     parser.add_argument("--per-library", type=int, default=2)
     parser.add_argument("--city", default=None)
     parser.add_argument("--max-kb", type=int, default=500)
+    parser.add_argument("--retry-empty", action="store_true", help="also search listings that found no photo before")
     parser.add_argument("--refresh-since", default=None, help="YYYY-MM-DD: only ask the site to rebuild pages of listings that got photos since then, then exit")
     parser.add_argument("--shard", default=None, help="i/N: take every Nth listing starting at i (0-based), to run N copies at once")
     args = parser.parse_args()
@@ -158,9 +176,10 @@ def main() -> None:
         "id,name,display_name,locality,city,map_link,is_active,created_source,created_at",
     )
     have = {r["library_branch_id"] for r in base.fetch_all_rows("library_images", "library_branch_id")}
+    tried = set() if args.retry_empty else load_tried()
     todo = [
         lib for lib in libraries
-        if lib.get("is_active") and lib["id"] not in have
+        if lib.get("is_active") and lib["id"] not in have and lib["id"] not in tried
         and (not args.city or (lib.get("city") or "").lower() == args.city.lower())
     ]
     todo.sort(key=lib_order)
@@ -229,6 +248,8 @@ def main() -> None:
                     print(f"  -> saved {len(uploaded)} photos", flush=True)
                 else:
                     print("  -> no photos", flush=True)
+                    if not found:
+                        mark_tried(lib["id"])
                 if n % 50 == 0:
                     print(f"== progress: {saved_libs} listings, {saved_photos} photos, "
                           f"{total_bytes / 1e6:.1f} MB uploaded", flush=True)
