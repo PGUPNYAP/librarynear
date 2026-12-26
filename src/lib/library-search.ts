@@ -150,7 +150,7 @@ async function runSearch(cityName: string, filtersJson: string) {
   for (const amenity of filters.amenities) query = query.or(amenityOrFilter(amenity));
   if (filters.price) {
     // Monthly fees only: a day pass shouldn't make a library match "under ₹1,000".
-    query = query.gte("library_fee_plans.validity_days", 28).gte("library_fee_plans.price", filters.price.min);
+    query = query.gte("library_fee_plans.validity_days", 28).lte("library_fee_plans.validity_days", 31).gte("library_fee_plans.price", filters.price.min);
     if (filters.price.max !== null) query = query.lte("library_fee_plans.price", filters.price.max);
   }
   if (filters.open24) query = query.in("opening_time", ["00:00", "00:00:00"]);

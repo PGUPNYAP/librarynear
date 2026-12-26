@@ -120,9 +120,12 @@ export async function quickFillLibrary(libraryId: string, input: QuickFillInput)
     const kept = existing.filter(
       (plan) => !(plan.plan_category === "regular" && plan.duration_key === "1_month" && replaced.has(plan.seat_type)),
     );
+    // Keep the replaced plan's key so offers aimed at it still apply.
+    const replacedKey = (seat: "unreserved" | "reserved") =>
+      existing.find((plan) => plan.plan_category === "regular" && plan.duration_key === "1_month" && plan.seat_type === seat)?.plan_key;
     const make = (seat: "unreserved" | "reserved", price: number): LibraryPlanDraft =>
       normalizePlanDraft({
-        plan_key: `sales-${seat}-${Date.now().toString(36)}`,
+        plan_key: replacedKey(seat) || `sales-${seat}-${Date.now().toString(36)}`,
         validity_days: 30,
         plan_category: "regular",
         seat_type: seat,

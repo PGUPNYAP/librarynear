@@ -10,6 +10,7 @@ import type { Tables } from "@/types/supabase";
 import type { Metadata } from "next";
 import { PlansSection } from "@/components/library-detail/plans-section";
 import { monthlyPrice } from "@/lib/library-plans";
+import { todayIST } from "@/lib/offers";
 import type { Json } from "@/types/supabase";
 import { ContactActions, MobileContactBar } from "@/components/library-detail/contact-actions";
 import { AmenitiesGrid } from "@/components/amenities-grid";
@@ -730,7 +731,7 @@ export default async function LibraryDetailPage({ params }: PageProps) {
                   <h2 id="fees-heading" className="text-xl font-bold text-black">Fees &amp; plans</h2>
                   {priceRangeLabel && feePlans.length > 1 ? <p className="text-sm text-muted-foreground">{priceRangeLabel}</p> : null}
                 </div>
-                <PlansSection plans={feePlans} offers={lib.offers ?? null} phoneNumber={lib.phone_number} />
+                <PlansSection plans={feePlans} offers={lib.offers ?? null} phoneNumber={lib.phone_number} renderedOn={todayIST()} />
               </>
             )}
           </section>
