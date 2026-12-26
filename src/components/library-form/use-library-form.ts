@@ -16,7 +16,10 @@ function readDraft(key: string): Draft | null {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const draft = JSON.parse(raw) as Draft;
-    return draft?.values && typeof draft.savedAt === "number" ? draft : null;
+    // Drafts saved before plans got days, slots and offers can't be restored.
+    const values = draft?.values as Partial<LibraryFormValues> | undefined;
+    const current = values && Array.isArray(values.slots) && Array.isArray(values.offers) && (values.plans ?? []).every((row) => typeof (row as { validity_days?: unknown }).validity_days === "string");
+    return current && typeof draft.savedAt === "number" ? draft : null;
   } catch {
     return null;
   }

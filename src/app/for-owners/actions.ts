@@ -6,13 +6,11 @@ import { upsertProfileFromUser } from "@/lib/auth/profile";
 import { buildLibraryFeePlanInsertRows } from "@/lib/library-plans";
 import {
   cleanLibraryForm,
-  emptyLibraryFormValues,
-  planRowsToDrafts,
   validateLibraryForm,
   type FieldErrors,
   type LibraryFormValues,
-  type PlanRow,
 } from "@/lib/library-form";
+import { cleanPricing, pricingErrors, readPricingInput, type PricingValues } from "@/lib/pricing-form";
 import { refreshLibraryProfileCompletenessScore } from "@/lib/library-profile-score-server";
 import { findNearestMetro } from "@/lib/nearest-metro";
 import {
@@ -203,6 +201,7 @@ export async function submitOwnerLibrary(
     amenities_text: clean.amenities_text,
     image_urls: imageUrls,
     fee_plans: clean.plans.length > 0 ? clean.plans : null,
+    offers: clean.offers.length > 0 ? clean.offers : null,
     status: "pending_review",
     reviewer_notes: null,
     reviewed_at: null,
@@ -242,7 +241,7 @@ export async function submitOwnerLibrary(
 
 export async function updateOwnerSubmissionPlans(
   submissionId: string,
-  rows: PlanRow[],
+  pricingInput: PricingValues,
   confirmRemoveAll: boolean,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const ip = getClientIp(await headers());
@@ -260,13 +259,13 @@ export async function updateOwnerSubmissionPlans(
     return { ok: false, error: "Your sign-in has expired. Refresh and sign in again." };
   }
 
-  const check = validateLibraryForm({ ...emptyLibraryFormValues(), plans: rows }, { mode: "staff" });
-  const planProblem = Object.entries(check).find(([key]) => key.startsWith("plans"));
+  const pricing = readPricingInput(pricingInput);
+  const planProblem = Object.values(pricingErrors(pricing))[0];
   if (!submissionId || planProblem) {
-    return { ok: false, error: planProblem ? planProblem[1] : "We couldn't find this listing." };
+    return { ok: false, error: planProblem ?? "We couldn't find this listing." };
   }
 
-  const feePlans = planRowsToDrafts(rows);
+  const { plans: feePlans, offers } = cleanPricing(pricing);
 
   // An empty payload must not silently delete every plan.
   if (feePlans.length === 0 && !confirmRemoveAll) {
@@ -298,8 +297,9 @@ export async function updateOwnerSubmissionPlans(
     .from("owner_library_submissions")
     .update({
       fee_plans: feePlans,
+      offers,
       updated_at: new Date().toISOString(),
-    })
+    } as never)
     .eq("id", submissionId);
 
   if (error) {
@@ -320,6 +320,11 @@ export async function updateOwnerSubmissionPlans(
     if (replacePlansError) {
       console.error("Failed to replace library fee plans:", replacePlansError.message);
       return { ok: false, error: "We couldn't update your public page. Try again in a moment." };
+    }
+    const { error: offersError } = await supabaseServer.from("library_branches").update({ offers } as never).eq("id", libraryBranchId);
+    if (offersError) {
+      console.error("Failed to save library offers:", offersError.message);
+      return { ok: false, error: "Plans saved, but the offers didn't. Try again in a moment." };
     }
 
     await refreshLibraryProfileCompletenessScore(libraryBranchId);

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, History } from "lucide-react";
 import { AMENITY_LABELS, FIELD_LABELS, type FieldErrors, type LibraryFormMode } from "@/lib/library-form";
 import { AmenityChips, Field, FormSection, HoursField, inputClass, textareaClass } from "@/components/library-form/form-controls";
-import { PlanRowsEditor } from "@/components/library-form/plan-rows-editor";
+import { PricingEditor } from "@/components/library-form/pricing-editor";
 import { LocationField } from "@/components/library-form/location-field";
 import { focusField, type LibraryFormController } from "@/components/library-form/use-library-form";
 
@@ -265,8 +265,16 @@ export function LibraryFormFields({
         </Field>
       </FormSection>
 
-      <FormSection id="sec-plans" title="Fees" description="Just the price is enough. Blank hours means the full day.">
-        <PlanRowsEditor rows={values.plans} errors={errors} onChange={(rows) => set("plans", rows)} onBlur={touch} />
+      <FormSection id="sec-plans" title="Fees" description="Add each plan you sell. Just the price is enough; the rest is optional.">
+        <PricingEditor
+          value={{ plans: values.plans, slots: values.slots, offers: values.offers }}
+          errors={errors}
+          onChange={(next) => {
+            set("plans", next.plans);
+            set("slots", next.slots);
+            set("offers", next.offers);
+          }}
+        />
       </FormSection>
 
       {photos}

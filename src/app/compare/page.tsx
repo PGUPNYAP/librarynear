@@ -33,7 +33,7 @@ type CompareRow = {
   review_count: number | null;
   verification_status: string | null;
   cover_image_url: string | null;
-  library_fee_plans: Array<{ price: number; discounted_price: number | null; is_active: boolean | null; plan_name: string }> | null;
+  library_fee_plans: Array<{ price: number; discounted_price: number | null; is_active: boolean | null; plan_name: string; validity_days: number | null }> | null;
 };
 
 export default async function ComparePage({
@@ -49,7 +49,7 @@ export default async function ComparePage({
     const { data } = await supabaseServer
       .from("library_branches")
       .select(
-        "id, slug, city, display_name, locality, nearest_metro, nearest_metro_distance_km, opening_time, closing_time, total_seats, amenities_text, aggregate_rating, review_count, verification_status, cover_image_url, library_fee_plans(price, discounted_price, is_active, plan_name)",
+        "id, slug, city, display_name, locality, nearest_metro, nearest_metro_distance_km, opening_time, closing_time, total_seats, amenities_text, aggregate_rating, review_count, verification_status, cover_image_url, library_fee_plans(price, discounted_price, is_active, plan_name, validity_days)",
       )
       .in("id", ids)
       .eq("is_active", true);

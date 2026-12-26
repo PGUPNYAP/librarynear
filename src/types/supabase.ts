@@ -59,6 +59,7 @@ export type Database = {
           focusx_synced_at?: string | null;
           focusx_plans_hash?: string | null;
           focusx_other_plans?: Json | null;
+          offers?: Json;
           focusx_details_at?: string | null;
           focusx_map_url?: string | null;
           focusx_previous?: Json | null;
@@ -94,6 +95,12 @@ export type Database = {
           hours_per_day?: number | null;
           description: string | null;
           offer_name?: string | null;
+          plan_key?: string | null;
+          title?: string | null;
+          validity_days?: number | null;
+          slots?: Json;
+          sale_starts_on?: string | null;
+          sale_ends_on?: string | null;
           is_active: boolean | null;
           sort_order: number | null;
           created_at: string | null;
@@ -236,6 +243,7 @@ export type Database = {
         Row: {
           id: string;
           user_id: string;
+          offers?: Json | null;
           status: string;
           display_name: string;
           city: string;

@@ -10,6 +10,7 @@ import {
 import { getCurrentActorUserId, logLibraryActivity } from "@/lib/library-activity";
 import { getLibraryMutationAccess, requireApprovedStaff } from "@/lib/staff-access";
 import { buildLibraryFeePlanInsertRows, normalizePlanDrafts } from "@/lib/library-plans";
+import { readOffers } from "@/lib/offers";
 import { cleanLibraryForm, hoursError, libraryToFormValues, phoneError, validateLibraryForm, type FieldErrors, type LibraryFormValues } from "@/lib/library-form";
 import { EDIT_ON_FOCUSX, isFocusxListing } from "@/lib/focusx";
 import { normalizeIndianPhone } from "@/lib/phone";
@@ -158,9 +159,12 @@ export async function updateLibraryBranch(
   const currentPlanRows = buildLibraryFeePlanInsertRows(normalizePlanDrafts(activePlans), id);
   const plansChanged = JSON.stringify(nextPlanRows) !== JSON.stringify(currentPlanRows);
   if (plansChanged) changedFields.push("fee_plans");
+  const offersChanged = JSON.stringify(clean.offers) !== JSON.stringify(readOffers(existingLibrary.offers));
+  if (offersChanged) changedFields.push("offers");
 
   const fields = {
     ...payload,
+    ...(offersChanged ? { offers: clean.offers } : {}),
     last_sales_reviewed_at: new Date().toISOString(),
     last_sales_reviewer_id: actorUserId,
   };

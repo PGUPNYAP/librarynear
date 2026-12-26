@@ -10,6 +10,7 @@ import {
 } from "@/lib/revalidate-library-content";
 import type { Json } from "@/types/supabase";
 import { refreshLibraryProfileCompletenessScore } from "@/lib/library-profile-score-server";
+import { readOffers } from "@/lib/offers";
 import { buildLibraryFeePlanInsertRows, normalizePlanDrafts } from "@/lib/library-plans";
 import { resolveGoogleMapsCoordinates } from "@/lib/server/google-maps-resolver";
 import { requireApprovedStaff } from "@/lib/staff-access";
@@ -38,6 +39,7 @@ type SubmissionPayload = {
   amenities_text: string | null;
   image_urls: string[] | null;
   fee_plans: Json | null;
+  offers?: Json | null;
   submitted_library_branch_id: string | null;
 };
 
@@ -55,7 +57,7 @@ async function getSubmission(id: string): Promise<SubmissionPayload | null> {
   const { data, error } = await supabaseServer
     .from("owner_library_submissions")
     .select(
-      "id, status, display_name, city, locality, district, state, pin_code, full_address, nearest_metro, nearest_metro_distance_km, latitude, longitude, phone_number, whatsapp_number, opening_time, closing_time, total_seats, map_link, description, amenities_text, image_urls, fee_plans, submitted_library_branch_id",
+      "id, status, display_name, city, locality, district, state, pin_code, full_address, nearest_metro, nearest_metro_distance_km, latitude, longitude, phone_number, whatsapp_number, opening_time, closing_time, total_seats, map_link, description, amenities_text, image_urls, fee_plans, offers, submitted_library_branch_id",
     )
     .eq("id", id)
     .maybeSingle();
@@ -186,6 +188,7 @@ export async function approveOwnerSubmission(formData: FormData): Promise<void> 
       map_link: resolvedMap.resolvedUrl ?? submission.map_link,
       description: submission.description,
       amenities_text: submission.amenities_text,
+      offers: readOffers(submission.offers) as unknown as Json,
       is_active: true,
       verification_status: "unverified",
       created_source: "owner_submission",

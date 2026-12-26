@@ -10,6 +10,7 @@ import type { Json } from "@/types/supabase";
 
 type OwnerSubmissionRow = {
   id: string;
+  offers?: Json | null;
   status: string;
   display_name: string;
   city: string;
@@ -81,7 +82,7 @@ export default async function ForOwnersPage({
         (
           await supabaseServer
             .from("owner_library_submissions")
-            .select("id, status, display_name, city, locality, district, state, pin_code, full_address, latitude, longitude, phone_number, whatsapp_number, opening_time, closing_time, total_seats, map_link, description, amenities_text, image_urls, reviewer_notes, created_at, fee_plans")
+            .select("id, status, display_name, city, locality, district, state, pin_code, full_address, latitude, longitude, phone_number, whatsapp_number, opening_time, closing_time, total_seats, map_link, description, amenities_text, image_urls, reviewer_notes, created_at, fee_plans, offers")
             .eq("user_id", user.id)
             .order("created_at", { ascending: false })
         ).data ?? [],
@@ -257,6 +258,7 @@ export default async function ForOwnersPage({
                         submissionId={submission.id}
                         displayName={submission.display_name}
                         feePlans={submission.fee_plans}
+                        offers={submission.offers ?? null}
                       />
                     </div>
                   </div>

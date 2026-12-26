@@ -1,4 +1,4 @@
-import { getDurationLabel } from "@/lib/library-plans";
+import { getDurationLabel, wholeMonths } from "@/lib/library-plans";
 
 /** One bookable plan, as GET focusx.in/api/public/libraries returns it. Prices are rupees. */
 export type FocusxPlan = {
@@ -46,12 +46,7 @@ export type FocusxOtherPlan = {
   discount_percentage: number;
 };
 
-/** 30, 90, 180, 360 and 365 days are 1, 3, 6, 12 and 12 months. Anything not close to whole months is null. */
-export function wholeMonths(days: number): number | null {
-  if (days >= 360 && days <= 366) return 12;
-  const months = Math.round(days / 30.4);
-  return months >= 1 && months <= 11 && Math.abs(days - months * 30) <= months ? months : null;
-}
+export { wholeMonths };
 
 export function mapFocusxPlans(plans: FocusxPlan[]) {
   const monthly: Array<FocusxOtherPlan & { plan_name: string; duration_key: string; sort_order: number }> = [];

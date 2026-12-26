@@ -4,34 +4,26 @@
  * same checks again before saving.
  */
 import { AMENITIES } from "@/lib/amenities";
+import { getDurationLabel, type LibraryPlanDraft } from "@/lib/library-plans";
+import type { OfferDraft } from "@/lib/offers";
 import {
-  DURATION_OPTIONS,
-  MAX_FEE_PLANS,
-  PLAN_CATEGORY_OPTIONS,
-  SEAT_TYPE_OPTIONS,
-  countWords,
-  getDurationLabel,
-  normalizePlanDraft,
-  normalizePlanDrafts,
-  type LibraryPlanDraft,
-} from "@/lib/library-plans";
+  cleanPricing,
+  newPlanRow,
+  pricingFromSaved,
+  pricingShape,
+  validatePricing,
+  type OfferRow,
+  type PlanRow,
+  type SlotRow,
+} from "@/lib/pricing-form";
 import { isValidLatitude, isValidLongitude } from "@/lib/owner-form-validation";
 import { normalizeIndianMobile, normalizeIndianPhone, toNationalNumber } from "@/lib/phone";
 
 export type LibraryFormMode = "staff" | "owner";
 export type HoursMode = "set" | "24h" | "unknown";
 
-export type PlanRow = {
-  key: string;
-  plan_category: string;
-  duration_key: string;
-  seat_type: string;
-  hours_per_day: string;
-  base_price: string;
-  discount_percentage: string;
-  offer_name: string;
-  description: string;
-};
+export type { OfferRow, PlanRow, SlotRow };
+export { newPlanRow };
 
 export type LibraryFormValues = {
   display_name: string;
@@ -57,6 +49,8 @@ export type LibraryFormValues = {
   total_seats: string;
   description: string;
   plans: PlanRow[];
+  slots: SlotRow[];
+  offers: OfferRow[];
 };
 
 export type FieldErrors = Record<string, string>;
@@ -81,6 +75,8 @@ export const FIELD_LABELS: Record<string, string> = {
   total_seats: "Seats",
   description: "Description",
   plans: "Plans",
+  slots: "Time slots",
+  offers: "Offers",
   photos: "Photos",
 };
 
@@ -88,58 +84,10 @@ export const FIELD_LABELS: Record<string, string> = {
 export const AMENITY_LABELS = AMENITIES.map((amenity) => amenity.label);
 
 const MAX_SEATS = 5000;
-const MAX_PRICE = 1_000_000;
 
-let rowCounter = 0;
-export function newPlanRow(partial: Partial<PlanRow> = {}): PlanRow {
-  rowCounter += 1;
-  return {
-    key: `plan-${Date.now()}-${rowCounter}`,
-    plan_category: "regular",
-    duration_key: "1_month",
-    seat_type: "unreserved",
-    hours_per_day: "",
-    base_price: "",
-    discount_percentage: "",
-    offer_name: "",
-    description: "",
-    ...partial,
-  };
-}
-
+/** Saved plans as form rows (slots are gathered from the plans). */
 export function planDraftsToRows(input: unknown): PlanRow[] {
-  return normalizePlanDrafts(input).map((plan, index) => ({
-    key: `saved-${index}`,
-    plan_category: plan.plan_category,
-    duration_key: plan.duration_key,
-    seat_type: plan.seat_type,
-    hours_per_day: String(plan.hours_per_day),
-    base_price: String(plan.base_price),
-    discount_percentage: plan.discount_percentage ? String(plan.discount_percentage) : "",
-    offer_name: plan.offer_name,
-    description: plan.description,
-  }));
-}
-
-function isBlankPlanRow(row: PlanRow) {
-  return !row.base_price.trim() && !row.description.trim() && !row.offer_name.trim() && !row.discount_percentage.trim();
-}
-
-export function planRowsToDrafts(rows: PlanRow[]): LibraryPlanDraft[] {
-  return rows
-    .filter((row) => !isBlankPlanRow(row))
-    .map((row) =>
-      normalizePlanDraft({
-        plan_category: row.plan_category as LibraryPlanDraft["plan_category"],
-        duration_key: row.duration_key as LibraryPlanDraft["duration_key"],
-        seat_type: row.seat_type as LibraryPlanDraft["seat_type"],
-        hours_per_day: row.hours_per_day.trim() ? Number(row.hours_per_day) : 24,
-        base_price: Number(row.base_price),
-        discount_percentage: Number(row.discount_percentage || 0),
-        offer_name: row.offer_name,
-        description: row.description,
-      }),
-    );
+  return pricingFromSaved(input).plans;
 }
 
 function parseAmenities(text: string | null | undefined) {
@@ -175,6 +123,8 @@ export function emptyLibraryFormValues(): LibraryFormValues {
     total_seats: "",
     description: "",
     plans: [],
+    slots: [],
+    offers: [],
   };
 }
 
@@ -199,6 +149,7 @@ export type LibraryLikeRow = {
   amenities_text?: string | null;
   total_seats?: number | null;
   description?: string | null;
+  offers?: unknown;
 };
 
 /** The form starts from what is actually saved, so empty always means empty. */
@@ -231,7 +182,7 @@ export function libraryToFormValues(row: LibraryLikeRow, plans: unknown = []): L
     amenities: parseAmenities(row.amenities_text),
     total_seats: row.total_seats ? String(row.total_seats) : "",
     description: row.description ?? "",
-    plans: planDraftsToRows(plans),
+    ...pricingFromSaved(plans, row.offers),
   };
 }
 
@@ -312,42 +263,6 @@ export function feeError(raw: string): string | null {
   const amount = Number(raw.replace(/[^\d]/g, ""));
   if (!Number.isInteger(amount) || amount < 100 || amount > 100000) return "Enter a fee between ₹100 and ₹1,00,000.";
   return null;
-}
-
-function validatePlans(rows: PlanRow[], errors: FieldErrors) {
-  const seen = new Map<string, number>();
-  let filled = 0;
-  rows.forEach((row, index) => {
-    if (isBlankPlanRow(row)) return;
-    filled += 1;
-    const prefix = `plans.${index}`;
-    if (!PLAN_CATEGORY_OPTIONS.some((option) => option.value === row.plan_category)) errors[`${prefix}.plan_category`] = "Choose Regular or Offer.";
-    if (!DURATION_OPTIONS.some((option) => option.value === row.duration_key)) errors[`${prefix}.duration_key`] = "Choose a duration.";
-    if (!SEAT_TYPE_OPTIONS.some((option) => option.value === row.seat_type)) errors[`${prefix}.seat_type`] = "Choose a seat type.";
-
-    const price = Number(row.base_price);
-    if (!row.base_price.trim()) errors[`${prefix}.base_price`] = "Enter the price.";
-    else if (!Number.isInteger(price) || price < 1 || price > MAX_PRICE) errors[`${prefix}.base_price`] = "Enter a whole rupee amount, like 2500.";
-
-    const hours = Number(row.hours_per_day);
-    if (row.hours_per_day.trim() && (!Number.isInteger(hours) || hours < 1 || hours > 24)) errors[`${prefix}.hours_per_day`] = "Hours must be 1 to 24.";
-
-    if (row.discount_percentage.trim()) {
-      const discount = Number(row.discount_percentage);
-      if (!Number.isInteger(discount) || discount < 0 || discount > 99) errors[`${prefix}.discount_percentage`] = "Discount must be 0 to 99%.";
-    }
-    if (countWords(row.description) > 30) errors[`${prefix}.description`] = "Keep the note to 30 words.";
-    if (row.offer_name.length > 80) errors[`${prefix}.offer_name`] = "Keep the offer name under 80 characters.";
-
-    const identity = [row.plan_category, row.duration_key, row.seat_type, row.hours_per_day.trim() || "24", row.offer_name.trim().toLowerCase()].join("|");
-    const earlier = seen.get(identity);
-    if (earlier !== undefined) {
-      errors[`${prefix}.duration_key`] = `Same as plan ${earlier + 1}. Change it or remove one.`;
-    } else {
-      seen.set(identity, index);
-    }
-  });
-  if (filled > MAX_FEE_PLANS) errors.plans = `Add at most ${MAX_FEE_PLANS} plans.`;
 }
 
 const tidy = (value: string) => value.trim().replace(/\s+/g, " ");
@@ -449,7 +364,7 @@ export function validateLibraryForm(values: LibraryFormValues, options: { mode: 
     if (message) errors.total_seats = message;
   }
 
-  validatePlans(values.plans, errors);
+  validatePricing(values, errors);
   return errors;
 }
 
@@ -472,6 +387,7 @@ export type CleanLibraryValues = {
   total_seats: number | null;
   description: string | null;
   plans: LibraryPlanDraft[];
+  offers: OfferDraft[];
 };
 
 /** Database-ready values. Call only after validateLibraryForm found nothing. */
@@ -500,17 +416,15 @@ export function cleanLibraryForm(values: LibraryFormValues): CleanLibraryValues 
     amenities_text: values.amenities.length ? values.amenities.map((item) => item.trim()).filter(Boolean).join(", ") : null,
     total_seats: values.total_seats.trim() ? Number(values.total_seats) : null,
     description: values.description.trim() || null,
-    plans: planRowsToDrafts(values.plans),
+    ...cleanPricing(values),
   };
 }
 
 /** Which sections differ from the saved library, in form order. */
 export function changedFieldKeys(values: LibraryFormValues, baseline: LibraryFormValues): string[] {
   const keys = new Set<string>();
-  const planShape = (rows: PlanRow[]) =>
-    JSON.stringify(rows.filter((row) => !isBlankPlanRow(row)).map(({ key: _key, ...rest }) => rest));
   for (const key of Object.keys(values) as Array<keyof LibraryFormValues>) {
-    if (key === "plans" || key === "whatsapp_same") continue;
+    if (key === "plans" || key === "slots" || key === "offers" || key === "whatsapp_same") continue;
     if (JSON.stringify(values[key]) !== JSON.stringify(baseline[key])) {
       if (key === "hours_mode" || key === "opening_time" || key === "closing_time") keys.add("hours");
       else if (key === "metro_override" || key === "nearest_metro_distance_km") keys.add("nearest_metro");
@@ -520,7 +434,10 @@ export function changedFieldKeys(values: LibraryFormValues, baseline: LibraryFor
   const effectiveWhatsapp = (form: LibraryFormValues) => (form.whatsapp_same ? form.phone_number : form.whatsapp_number);
   if (effectiveWhatsapp(values) !== effectiveWhatsapp(baseline)) keys.add("whatsapp_number");
   else keys.delete("whatsapp_number");
-  if (planShape(values.plans) !== planShape(baseline.plans)) keys.add("plans");
+  const now = pricingShape(values);
+  const before = pricingShape(baseline);
+  if (now.plans !== before.plans) keys.add("plans");
+  if (now.offers !== before.offers) keys.add("offers");
   return [...keys];
 }
 

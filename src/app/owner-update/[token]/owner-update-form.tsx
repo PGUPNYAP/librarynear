@@ -3,13 +3,13 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { PlanRowsEditor } from "@/components/library-form/plan-rows-editor";
-import { emptyLibraryFormValues, validateLibraryForm, type FieldErrors, type PlanRow } from "@/lib/library-form";
+import { PricingEditor } from "@/components/library-form/pricing-editor";
+import { pricingErrors, type PricingErrors, type PricingValues } from "@/lib/pricing-form";
 import { markNotMyLibrary, saveOwnerUpdate, type OwnerUpdateInput } from "./actions";
 
 type Props = {
   token: string;
-  initialPlans: PlanRow[];
+  initialPricing: PricingValues;
   initialOpening: string;
   initialClosing: string;
   initialSeats: string;
@@ -17,14 +17,7 @@ type Props = {
 
 const input = "mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base text-gray-900";
 
-function planErrors(rows: PlanRow[]) {
-  const all = validateLibraryForm({ ...emptyLibraryFormValues(), plans: rows }, { mode: "staff" });
-  const found: FieldErrors = {};
-  for (const [key, message] of Object.entries(all)) if (key.startsWith("plans")) found[key] = message;
-  return found;
-}
-
-export function OwnerUpdateForm({ token, initialPlans, initialOpening, initialClosing, initialSeats }: Props) {
+export function OwnerUpdateForm({ token, initialPricing, initialOpening, initialClosing, initialSeats }: Props) {
   const router = useRouter();
   const is24 = initialOpening === "00:00" && initialClosing === "00:00";
   const [hoursMode, setHoursMode] = useState<OwnerUpdateInput["hoursMode"]>(is24 ? "24h" : initialOpening ? "set" : "unknown");
@@ -32,8 +25,8 @@ export function OwnerUpdateForm({ token, initialPlans, initialOpening, initialCl
   const [closing, setClosing] = useState(is24 ? "" : initialClosing);
   const [seats, setSeats] = useState(initialSeats);
   const [note, setNote] = useState("");
-  const [plans, setPlans] = useState<PlanRow[]>(initialPlans);
-  const [errors, setErrors] = useState<FieldErrors>({});
+  const [pricing, setPricing] = useState<PricingValues>(initialPricing);
+  const [errors, setErrors] = useState<PricingErrors>({});
   const [message, setMessage] = useState<string | null>(null);
   const [confirmRemoveAll, setConfirmRemoveAll] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -42,21 +35,21 @@ export function OwnerUpdateForm({ token, initialPlans, initialOpening, initialCl
   const save = async (removeAllPlans = false) => {
     if (busy.current) return;
     setMessage(null);
-    const found = planErrors(plans);
+    const found = pricingErrors(pricing);
     setErrors(found);
     if (Object.keys(found).length) {
-      setMessage("Please fix the plans marked in red. / लाल वाले प्लान ठीक करें।");
+      setMessage("Please fix the fields marked in red. / लाल वाले हिस्से ठीक करें।");
       return;
     }
-    const hasPlan = plans.some((row) => row.base_price.trim());
-    if (!hasPlan && initialPlans.length > 0 && !removeAllPlans) {
+    const hasPlan = pricing.plans.some((row) => row.base_price.trim());
+    if (!hasPlan && initialPricing.plans.length > 0 && !removeAllPlans) {
       setConfirmRemoveAll(true);
       return;
     }
     setConfirmRemoveAll(false);
     busy.current = true;
     setSaving(true);
-    const result = await saveOwnerUpdate(token, { hoursMode, opening, closing, seats, note, plans, removeAllPlans }).catch(() => ({
+    const result = await saveOwnerUpdate(token, { hoursMode, opening, closing, seats, note, pricing, removeAllPlans }).catch(() => ({
       ok: false as const,
       error: "Couldn't reach the server. Check your internet and try again.",
     }));
@@ -111,7 +104,7 @@ export function OwnerUpdateForm({ token, initialPlans, initialOpening, initialCl
         <p className="mb-3 mt-1 text-sm text-gray-600">
           Add every plan you offer: 1 month, 3 months, 6 months, yearly, fixed or any seat, part-day shifts, offers. / आपके सारे प्लान डालें।
         </p>
-        <PlanRowsEditor rows={plans} errors={errors} onChange={(next) => { setPlans(next); setConfirmRemoveAll(false); }} />
+        <PricingEditor value={pricing} errors={errors} onChange={(next) => { setPricing(next); setConfirmRemoveAll(false); }} />
       </section>
 
       <label className="block text-sm text-gray-700">
@@ -129,7 +122,7 @@ export function OwnerUpdateForm({ token, initialPlans, initialOpening, initialCl
           <p>This removes every plan from your page. Students won&apos;t see any fees.</p>
           <div className="mt-2 flex gap-4 font-semibold">
             <button type="button" onClick={() => void save(true)} className="underline">Remove all plans</button>
-            <button type="button" onClick={() => { setConfirmRemoveAll(false); setPlans(initialPlans); }} className="underline">Keep my plans</button>
+            <button type="button" onClick={() => { setConfirmRemoveAll(false); setPricing(initialPricing); }} className="underline">Keep my plans</button>
           </div>
         </div>
       ) : null}

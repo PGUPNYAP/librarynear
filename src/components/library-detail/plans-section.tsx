@@ -1,6 +1,12 @@
-import { Clock3, IndianRupee, Phone, TicketPercent } from "lucide-react";
-import { formatInr } from "@/lib/library-seo";
+"use client";
+
+import { useMemo, useSyncExternalStore } from "react";
+import { IndianRupee, Phone, Sparkles } from "lucide-react";
+import { lengthLabel } from "@/lib/library-plans";
+import { bestPrice, isLive, offerLabel, readOffers, shortDay, todayIST, withinDays, type PlanPrice } from "@/lib/offers";
+import { readWindows, windowsLabel } from "@/lib/plan-slots";
 import { toTelHref } from "@/lib/phone";
+import type { Json } from "@/types/supabase";
 
 export type PlanForDisplay = {
   id: string;
@@ -15,65 +21,90 @@ export type PlanForDisplay = {
   discounted_price?: number | null;
   plan_category?: string | null;
   offer_name?: string | null;
+  plan_key?: string | null;
+  title?: string | null;
+  validity_days?: number | null;
+  slots?: Json | null;
+  sale_starts_on?: string | null;
+  sale_ends_on?: string | null;
 };
 
 const VISIBLE_PLANS = 6;
+const noSubscribe = () => () => {};
+const rupees = (amount: number) => `₹${Math.round(amount).toLocaleString("en-IN")}`;
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-function planPrice(plan: PlanForDisplay) {
-  return plan.discounted_price ?? plan.price;
-}
-
-function PlanCard({ plan, cheapest }: { plan: PlanForDisplay; cheapest: boolean }) {
-  const price = planPrice(plan);
-  const base = plan.base_price ?? plan.price;
-  const hasDiscount = base > price;
-  const discount = plan.discount_percentage ?? (hasDiscount ? Math.round(((base - price) / base) * 100) : 0);
-  const isOffer = plan.plan_category === "offer";
+/** One plan, laid out like FocusX's plan cards. Offer plans show their own name, label and line. */
+function PlanCard({ plan, price, cheapest, today }: { plan: PlanForDisplay; price: PlanPrice; cheapest: boolean; today: string }) {
+  const days = plan.validity_days ?? 30;
+  const isDaily = days < 28;
+  const months = isDaily ? 0 : Math.max(1, Math.round(days / 30));
+  const length = lengthLabel(days);
+  const highlight = plan.plan_category === "offer";
+  const windows = readWindows(plan.slots);
+  const badge = (highlight && plan.offer_name) || price.offer?.badge || null;
+  const saving = price.offer ? offerLabel(price.offer) : price.discountPercent > 0 ? `${price.discountPercent}% off` : null;
+  const name = plan.title?.trim() || (highlight ? plan.offer_name?.trim() : "") || length;
+  const saleEnds = highlight && plan.sale_ends_on && plan.sale_ends_on >= today ? shortDay(plan.sale_ends_on) : null;
 
   return (
-    <li className={`relative flex flex-col rounded-2xl border bg-white p-4 ${cheapest ? "border-primary/40 ring-1 ring-primary/15" : "border-border"}`}>
-      {cheapest ? (
-        <span className="absolute -top-2.5 left-4 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">Lowest price</span>
+    <li className={`relative flex items-stretch overflow-hidden rounded-2xl border bg-white ${highlight ? "border-primary/40" : cheapest ? "border-primary/40 ring-1 ring-primary/15" : "border-border"}`}>
+      {cheapest && !badge ? (
+        <span className="absolute left-4 top-0 rounded-b-md bg-primary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">Lowest price</span>
       ) : null}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-base font-semibold text-black">{plan.duration_label || plan.plan_name}</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-              {plan.seat_type === "reserved" ? "Reserved seat" : "Any free seat"}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">
-              <Clock3 className="h-3 w-3" aria-hidden />
-              {plan.hours_per_day ? `${plan.hours_per_day} hrs a day` : "Full day"}
-            </span>
-            {isOffer ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                <TicketPercent className="h-3 w-3" aria-hidden />
-                {plan.offer_name || "Offer"}
-              </span>
-            ) : null}
-          </div>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="text-xl font-bold tracking-tight text-black">{formatInr(price)}</p>
-          {hasDiscount ? (
-            <p className="text-xs">
-              <span className="text-muted-foreground line-through">{formatInr(base)}</span>{" "}
-              <span className="font-semibold text-emerald-700">{discount}% off</span>
-            </p>
-          ) : null}
-        </div>
+      <div className={`min-w-0 flex-1 p-4 ${cheapest && !badge ? "pt-6" : ""}`}>
+        {badge ? <span className="mb-1.5 inline-block rounded-md bg-primary px-2 py-0.5 text-[12px] font-semibold text-white">{badge}</span> : null}
+        <p className="text-[19px] font-semibold leading-tight tracking-tight text-black">{name}</p>
+        <p className="mt-1 text-[13px] font-medium text-slate-700">
+          {name !== length ? `${length}. ` : ""}
+          {windows.length ? windowsLabel(windows) : plan.hours_per_day && plan.hours_per_day < 24 ? `${plural(plan.hours_per_day, "hour")} a day` : "Full day"}
+        </p>
+        <p className="mt-1 text-[13px] text-slate-600">
+          {plan.seat_type === "reserved" ? "Your own seat" : "Any free seat"} · {plural(days + price.bonusDays, "day")}
+        </p>
+        {plan.description ? <p className="mt-1.5 text-[13px] text-slate-700">{plan.description}</p> : null}
+        {saleEnds ? <p className="mt-1.5 text-[13px] font-medium text-amber-800">Offer ends {saleEnds}</p> : null}
       </div>
-      {plan.description ? <p className="mt-3 text-xs leading-5 text-muted-foreground">{plan.description}</p> : null}
+      <div className="flex w-[128px] shrink-0 flex-col items-end justify-center border-l border-dashed border-slate-200 p-4 text-right tabular-nums">
+        <p className="text-[24px] font-semibold leading-none tracking-tight text-black">
+          {rupees(isDaily || months === 1 ? price.price : price.price / months)}
+          {!isDaily ? <span className="text-[12px] font-medium tracking-normal text-slate-600">/mo</span> : null}
+        </p>
+        {!isDaily && months > 1 ? <p className="mt-1.5 text-[12px] font-medium text-slate-600">Total {rupees(price.price)}</p> : null}
+        {price.price < price.list ? <p className="text-[12px] text-slate-600 line-through">{rupees(price.list)}</p> : null}
+        {saving ? <p className="mt-1 text-[12px] font-semibold text-emerald-700">{saving}</p> : null}
+      </div>
     </li>
   );
 }
 
 /** Fees shown high on the page: the first thing students compare. */
-export function PlansSection({ plans, phoneNumber }: { plans: PlanForDisplay[]; phoneNumber: string | null }) {
+export function PlansSection({ plans, offers: storedOffers, phoneNumber, renderedOn }: { plans: PlanForDisplay[]; offers?: Json | null; phoneNumber: string | null; renderedOn?: string }) {
   const telHref = toTelHref(phoneNumber);
+  // Pages are cached for weeks: dates are checked again in the visitor's browser.
+  const today = useSyncExternalStore(noSubscribe, todayIST, () => renderedOn ?? todayIST());
 
-  if (plans.length === 0) {
+  const { rows, live } = useMemo(() => {
+    const live = readOffers(storedOffers).filter((offer) => isLive(offer, today));
+    const onSale = plans.filter((plan) => plan.plan_category !== "offer" || withinDays(plan.sale_starts_on, plan.sale_ends_on, today));
+    const priced = onSale.map((plan, index) => ({
+      plan,
+      price: bestPrice(
+        {
+          key: plan.plan_key || `plan-${index + 1}`,
+          basePrice: plan.base_price ?? plan.price,
+          discountPercent: plan.discount_percentage ?? 0,
+          days: plan.validity_days ?? 30,
+        },
+        live,
+      ),
+    }));
+    // Offer plans first, as on FocusX; then the rest in the library's order.
+    priced.sort((a, b) => Number(b.plan.plan_category === "offer") - Number(a.plan.plan_category === "offer"));
+    return { rows: priced, live };
+  }, [plans, storedOffers, today]);
+
+  if (rows.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-border bg-slate-50/60 p-5">
         <div className="flex items-start gap-3">
@@ -99,26 +130,51 @@ export function PlansSection({ plans, phoneNumber }: { plans: PlanForDisplay[]; 
     );
   }
 
-  const cheapestPrice = Math.min(...plans.map(planPrice));
-  const cheapestId = plans.length > 1 ? plans.find((plan) => planPrice(plan) === cheapestPrice)?.id : undefined;
-  const visible = plans.slice(0, VISIBLE_PLANS);
-  const rest = plans.slice(VISIBLE_PLANS);
+  // "Lowest price" compares monthly fees only, so a day pass doesn't win it.
+  const monthly = rows.filter(({ plan }) => (plan.validity_days ?? 30) >= 28);
+  const perMonth = (row: (typeof rows)[number]) => row.price.price / Math.max(1, Math.round((row.plan.validity_days ?? 30) / 30));
+  const cheapestValue = monthly.length > 1 ? Math.min(...monthly.map(perMonth)) : null;
+  const cheapestId = cheapestValue === null ? undefined : monthly.find((row) => perMonth(row) === cheapestValue)?.plan.id;
+  const banners = live.filter((offer) => offer.highlight);
+  const visible = rows.slice(0, VISIBLE_PLANS);
+  const rest = rows.slice(VISIBLE_PLANS);
 
   return (
     <div>
-      <ul className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2">
-        {visible.map((plan) => (
-          <PlanCard key={plan.id} plan={plan} cheapest={plan.id === cheapestId} />
+      {banners.length ? (
+        <ul className="mb-4 space-y-2">
+          {banners.map((offer) => (
+            <li key={offer.key} className="flex items-start gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
+              <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+              <div className="min-w-0">
+                <p className="font-semibold text-black">
+                  {offer.name} <span className="font-medium text-primary">· {offerLabel(offer)}</span>
+                </p>
+                <p className="text-[13px] text-slate-700">
+                  {[
+                    offer.description,
+                    offer.audience === "NEW" ? "For new students." : offer.audience === "RENEWAL" ? "When you renew." : null,
+                    offer.ends_on ? `Until ${shortDay(offer.ends_on)}.` : null,
+                  ].filter(Boolean).join(" ")}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <ul className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+        {visible.map(({ plan, price }) => (
+          <PlanCard key={plan.id} plan={plan} price={price} cheapest={plan.id === cheapestId} today={today} />
         ))}
       </ul>
       {rest.length > 0 ? (
-        <details className="group mt-4">
+        <details className="group mt-3">
           <summary className="inline-flex cursor-pointer list-none items-center rounded-full border border-border px-4 py-2 text-sm font-semibold text-black hover:border-black group-open:hidden">
             Show {rest.length} more plan{rest.length === 1 ? "" : "s"}
           </summary>
-          <ul className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2">
-            {rest.map((plan) => (
-              <PlanCard key={plan.id} plan={plan} cheapest={plan.id === cheapestId} />
+          <ul className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+            {rest.map(({ plan, price }) => (
+              <PlanCard key={plan.id} plan={plan} price={price} cheapest={plan.id === cheapestId} today={today} />
             ))}
           </ul>
         </details>

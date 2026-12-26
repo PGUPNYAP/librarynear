@@ -4,42 +4,35 @@ import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
 import type { Json } from "@/types/supabase";
-import { PlanRowsEditor } from "@/components/library-form/plan-rows-editor";
+import { PricingEditor } from "@/components/library-form/pricing-editor";
 import { updateOwnerSubmissionPlans } from "@/app/for-owners/actions";
-import { planDraftsToRows, validateLibraryForm, emptyLibraryFormValues, type FieldErrors, type PlanRow } from "@/lib/library-form";
+import { pricingErrors, pricingFromSaved, type PricingErrors, type PricingValues } from "@/lib/pricing-form";
 
-function validate(rows: PlanRow[]) {
-  const all = validateLibraryForm({ ...emptyLibraryFormValues(), plans: rows }, { mode: "staff" });
-  const planErrors: FieldErrors = {};
-  for (const [key, message] of Object.entries(all)) if (key.startsWith("plans")) planErrors[key] = message;
-  return planErrors;
-}
-
-export function OwnerSubmissionPlansForm({ submissionId, displayName, feePlans }: { submissionId: string; displayName: string; feePlans: Json | null }) {
+export function OwnerSubmissionPlansForm({ submissionId, displayName, feePlans, offers }: { submissionId: string; displayName: string; feePlans: Json | null; offers: Json | null }) {
   const router = useRouter();
-  const initial = useMemo(() => planDraftsToRows(feePlans), [feePlans]);
-  const [rows, setRows] = useState<PlanRow[]>(initial);
-  const [errors, setErrors] = useState<FieldErrors>({});
+  const initial = useMemo(() => pricingFromSaved(feePlans, offers), [feePlans, offers]);
+  const [pricing, setPricing] = useState<PricingValues>(initial);
+  const [errors, setErrors] = useState<PricingErrors>({});
   const [status, setStatus] = useState<{ kind: "saved" | "error"; message: string } | null>(null);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const hasAnyPlan = rows.some((row) => row.base_price.trim());
+  const hasAnyPlan = pricing.plans.some((row) => row.base_price.trim());
 
   const save = async (removeAll = false) => {
     if (savingRef.current) return;
     setStatus(null);
-    const found = validate(rows);
+    const found = pricingErrors(pricing);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    if (!hasAnyPlan && initial.length > 0 && !removeAll) {
+    if (!hasAnyPlan && initial.plans.length > 0 && !removeAll) {
       setConfirmEmpty(true);
       return;
     }
     setConfirmEmpty(false);
     savingRef.current = true;
     setSaving(true);
-    const result = await updateOwnerSubmissionPlans(submissionId, rows, removeAll).catch(() => ({ ok: false as const, error: "We couldn't reach the server. Your plans are safe here, so try again." }));
+    const result = await updateOwnerSubmissionPlans(submissionId, pricing, removeAll).catch(() => ({ ok: false as const, error: "We couldn't reach the server. Your plans are safe here, so try again." }));
     savingRef.current = false;
     setSaving(false);
     if (result.ok) {
@@ -56,13 +49,13 @@ export function OwnerSubmissionPlansForm({ submissionId, displayName, feePlans }
         <p className="font-semibold text-black">{displayName}</p>
         <p className="text-xs text-muted-foreground">Plan changes go live on your public page right away. For anything else, contact us.</p>
       </div>
-      <PlanRowsEditor rows={rows} errors={errors} onChange={(next) => { setRows(next); setStatus(null); setConfirmEmpty(false); }} />
+      <PricingEditor value={pricing} errors={errors} onChange={(next) => { setPricing(next); setStatus(null); setConfirmEmpty(false); }} />
       {confirmEmpty ? (
         <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
           <p>This removes every plan from your page. Students won&apos;t see any fees.</p>
           <div className="mt-2 flex gap-4 font-semibold">
             <button type="button" onClick={() => void save(true)} className="hover:underline">Remove all plans</button>
-            <button type="button" onClick={() => { setConfirmEmpty(false); setRows(initial); }} className="hover:underline">Keep my plans</button>
+            <button type="button" onClick={() => { setConfirmEmpty(false); setPricing(initial); }} className="hover:underline">Keep my plans</button>
           </div>
         </div>
       ) : null}

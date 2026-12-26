@@ -5,7 +5,7 @@ import { getLibraryMutationAccess } from "@/lib/staff-access";
 import { getCurrentActorUserId, logLibraryActivity } from "@/lib/library-activity";
 import { getLibraryCacheTarget, revalidateLibraryContent } from "@/lib/revalidate-library-content";
 import { refreshLibraryProfileCompletenessScore } from "@/lib/library-profile-score-server";
-import { buildLibraryFeePlanInsertRows, normalizePlanDrafts, type LibraryPlanDraft } from "@/lib/library-plans";
+import { buildLibraryFeePlanInsertRows, normalizePlanDraft, normalizePlanDrafts, type LibraryPlanDraft } from "@/lib/library-plans";
 import { feeError, hoursError, phoneError, seatsError, type HoursMode } from "@/lib/library-form";
 import { EDIT_ON_FOCUSX } from "@/lib/focusx";
 import { normalizeIndianPhone } from "@/lib/phone";
@@ -120,18 +120,16 @@ export async function quickFillLibrary(libraryId: string, input: QuickFillInput)
     const kept = existing.filter(
       (plan) => !(plan.plan_category === "regular" && plan.duration_key === "1_month" && replaced.has(plan.seat_type)),
     );
-    const make = (seat: "unreserved" | "reserved", price: number): LibraryPlanDraft => ({
-      plan_category: "regular",
-      duration_key: "1_month",
-      duration_label: "1 Month",
-      seat_type: seat,
-      hours_per_day: 24,
-      description: "",
-      base_price: price,
-      discount_percentage: 0,
-      discounted_price: price,
-      offer_name: "",
-    });
+    const make = (seat: "unreserved" | "reserved", price: number): LibraryPlanDraft =>
+      normalizePlanDraft({
+        plan_key: `sales-${seat}-${Date.now().toString(36)}`,
+        validity_days: 30,
+        plan_category: "regular",
+        seat_type: seat,
+        hours_per_day: 24,
+        base_price: price,
+        discount_percentage: 0,
+      });
     const next = [
       ...(unreservedNew ? [make("unreserved", unreserved)] : []),
       ...(reservedNew ? [make("reserved", reserved)] : []),

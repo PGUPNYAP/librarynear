@@ -1,3 +1,4 @@
+import { monthlyPrice } from "@/lib/library-plans";
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase-server";
 import { getOptimizedImageUrl } from "@/lib/library-images";
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
 
   const { data } = await supabaseServer
     .from("library_branches")
-    .select("id, slug, cover_image_url, library_fee_plans(price, discounted_price, is_active)")
+    .select("id, slug, cover_image_url, library_fee_plans(price, discounted_price, is_active, validity_days)")
     .in("slug", slugs)
     .eq("is_active", true);
 
@@ -26,12 +27,12 @@ export async function GET(request: Request) {
     id: string;
     slug: string;
     cover_image_url: string | null;
-    library_fee_plans: Array<{ price: number | null; discounted_price: number | null; is_active: boolean | null }> | null;
+    library_fee_plans: Array<{ price: number | null; discounted_price: number | null; is_active: boolean | null; validity_days: number | null }> | null;
   }>) {
     const prices = (row.library_fee_plans ?? [])
       .filter((plan) => plan.is_active !== false)
-      .map((plan) => plan.discounted_price ?? plan.price)
-      .filter((value): value is number => typeof value === "number" && value > 0);
+      .map(monthlyPrice)
+      .filter((value): value is number => value !== null);
     cards[row.slug] = {
       id: row.id,
       image: getOptimizedImageUrl(row.cover_image_url, "card"),

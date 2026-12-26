@@ -2,6 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
+import { monthlyPrice } from "@/lib/library-plans";
 import { LIBRARY_CARD_SELECT, withCardImage, type LibraryCardData } from "@/lib/library-card-data";
 import { amenityOrFilter, getAmenityByLabel, getAmenityBySlug, type AmenityDefinition } from "@/lib/amenities";
 import { parsePriceRange, PRICE_RANGE_OPTIONS } from "@/lib/library-filters";
@@ -111,14 +112,14 @@ export function filtersToSearchParams(filters: Partial<LibrarySearchFilters>) {
   return params;
 }
 
-type PlanRow = { price: number | null; discounted_price: number | null; is_active: boolean | null };
+type PlanRow = { price: number | null; discounted_price: number | null; is_active: boolean | null; validity_days?: number | null };
 type RawRow = LibraryCardData & { library_fee_plans?: PlanRow[] | null };
 
 function startingPrice(plans: PlanRow[] | null | undefined) {
   const prices = (plans ?? [])
     .filter((plan) => plan.is_active !== false)
-    .map((plan) => plan.discounted_price ?? plan.price)
-    .filter((value): value is number => typeof value === "number" && value > 0);
+    .map(monthlyPrice)
+    .filter((value): value is number => value !== null);
   return prices.length ? Math.min(...prices) : null;
 }
 
@@ -128,8 +129,8 @@ async function runSearch(cityName: string, filtersJson: string) {
   const to = from + SEARCH_PAGE_SIZE - 1;
 
   const planEmbed = filters.price
-    ? "library_fee_plans!inner(price,discounted_price,is_active)"
-    : "library_fee_plans(price,discounted_price,is_active)";
+    ? "library_fee_plans!inner(price,discounted_price,is_active,validity_days)"
+    : "library_fee_plans(price,discounted_price,is_active,validity_days)";
 
   let query = supabaseServer
     .from("library_branches")
@@ -148,7 +149,8 @@ async function runSearch(cityName: string, filtersJson: string) {
   if (filters.locality) query = query.ilike("locality", slugToIlikePattern(filters.locality.replace(/\s+/g, "-")));
   for (const amenity of filters.amenities) query = query.or(amenityOrFilter(amenity));
   if (filters.price) {
-    query = query.gte("library_fee_plans.price", filters.price.min);
+    // Monthly fees only: a day pass shouldn't make a library match "under ₹1,000".
+    query = query.gte("library_fee_plans.validity_days", 28).gte("library_fee_plans.price", filters.price.min);
     if (filters.price.max !== null) query = query.lte("library_fee_plans.price", filters.price.max);
   }
   if (filters.open24) query = query.in("opening_time", ["00:00", "00:00:00"]);
@@ -255,7 +257,7 @@ export async function nearbyLibraryCards(citySlugValue: string, latitude: number
   if (error || rows.length === 0) return [] as Array<SearchCard & { distance_km: number | null }>;
   const { data: cards } = await supabaseServer
     .from("library_branches")
-    .select(`${LIBRARY_CARD_SELECT},library_fee_plans(price,discounted_price,is_active)`)
+    .select(`${LIBRARY_CARD_SELECT},library_fee_plans(price,discounted_price,is_active,validity_days)`)
     .eq("is_active", true)
     .in("slug", rows.map((row) => row.slug));
   const bySlug = new Map(((cards ?? []) as unknown as RawRow[]).map((row) => [row.slug, row]));

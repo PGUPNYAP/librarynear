@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { supabaseServer } from "@/lib/supabase-server";
 import { findOutreach, outreachDb } from "@/lib/owner-outreach";
-import { planDraftsToRows } from "@/lib/library-form";
+import { pricingFromSaved } from "@/lib/pricing-form";
 import { OwnerUpdateForm } from "./owner-update-form";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +47,7 @@ export default async function OwnerUpdatePage({ params, searchParams }: PageProp
 
   const { data: library } = await supabaseServer
     .from("library_branches")
-    .select("display_name, city, opening_time, closing_time, total_seats, slug")
+    .select("display_name, city, opening_time, closing_time, total_seats, slug, offers")
     .eq("id", outreach.library_branch_id)
     .maybeSingle();
 
@@ -73,12 +73,12 @@ export default async function OwnerUpdatePage({ params, searchParams }: PageProp
 
   const { data: planRows } = await supabaseServer
     .from("library_fee_plans")
-    .select("plan_category, duration_key, seat_type, hours_per_day, base_price, price, discount_percentage, offer_name, description, sort_order")
+    .select("plan_key, title, validity_days, slots, sale_starts_on, sale_ends_on, plan_category, duration_key, seat_type, hours_per_day, base_price, price, discount_percentage, offer_name, description, sort_order")
     .eq("library_branch_id", outreach.library_branch_id)
     .eq("is_active", true)
     .order("sort_order");
   // Older plans keep the price in `price` only.
-  const initialPlans = planDraftsToRows((planRows ?? []).map((row) => ({ ...row, base_price: row.base_price ?? row.price })));
+  const initialPricing = pricingFromSaved((planRows ?? []).map((row) => ({ ...row, base_price: row.base_price ?? row.price })), library?.offers);
 
   return (
     <Shell>
@@ -91,7 +91,7 @@ export default async function OwnerUpdatePage({ params, searchParams }: PageProp
       </p>
       <OwnerUpdateForm
         token={token}
-        initialPlans={initialPlans}
+        initialPricing={initialPricing}
         initialOpening={library?.opening_time?.slice(0, 5) ?? ""}
         initialClosing={library?.closing_time?.slice(0, 5) ?? ""}
         initialSeats={library?.total_seats ? String(library.total_seats) : ""}

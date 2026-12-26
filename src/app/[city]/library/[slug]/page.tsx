@@ -9,6 +9,8 @@ import { EnquiryForm } from "@/components/enquiry-form";
 import type { Tables } from "@/types/supabase";
 import type { Metadata } from "next";
 import { PlansSection } from "@/components/library-detail/plans-section";
+import { monthlyPrice } from "@/lib/library-plans";
+import type { Json } from "@/types/supabase";
 import { ContactActions, MobileContactBar } from "@/components/library-detail/contact-actions";
 import { AmenitiesGrid } from "@/components/amenities-grid";
 import { MapEmbed } from "@/components/map-embed";
@@ -62,6 +64,7 @@ type LibraryDetailData = Pick<
   | "aggregate_rating"
   | "review_count"
 > & {
+  offers?: Json | null;
   library_fee_plans: FeePlan[] | null;
   library_images: LibraryImage[] | null;
   booking: Booking | null;
@@ -95,6 +98,7 @@ const LIBRARY_DETAIL_SELECT = `
   state,
   aggregate_rating,
   review_count,
+  offers,
   library_fee_plans (
     id,
     library_branch_id,
@@ -111,7 +115,13 @@ const LIBRARY_DETAIL_SELECT = `
     plan_category,
     offer_name,
     sort_order,
-    is_active
+    is_active,
+    plan_key,
+    title,
+    validity_days,
+    slots,
+    sale_starts_on,
+    sale_ends_on
   ),
   library_images (
     imagekit_url,
@@ -160,9 +170,7 @@ function formatCurrency(value: number | null | undefined, currency = "INR") {
 }
 
 function getStartingPrice(feePlans: FeePlan[]) {
-  const prices = feePlans
-    .map((plan) => plan.discounted_price ?? plan.price)
-    .filter((value): value is number => typeof value === "number" && !Number.isNaN(value));
+  const prices = feePlans.map(monthlyPrice).filter((value): value is number => value !== null);
 
   if (prices.length === 0) return null;
   return Math.min(...prices);
@@ -722,7 +730,7 @@ export default async function LibraryDetailPage({ params }: PageProps) {
                   <h2 id="fees-heading" className="text-xl font-bold text-black">Fees &amp; plans</h2>
                   {priceRangeLabel && feePlans.length > 1 ? <p className="text-sm text-muted-foreground">{priceRangeLabel}</p> : null}
                 </div>
-                <PlansSection plans={feePlans} phoneNumber={lib.phone_number} />
+                <PlansSection plans={feePlans} offers={lib.offers ?? null} phoneNumber={lib.phone_number} />
               </>
             )}
           </section>

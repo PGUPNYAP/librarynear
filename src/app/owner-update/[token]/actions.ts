@@ -2,7 +2,7 @@
 
 import { supabaseServer } from "@/lib/supabase-server";
 import { buildLibraryFeePlanInsertRows } from "@/lib/library-plans";
-import { emptyLibraryFormValues, planRowsToDrafts, validateLibraryForm, type PlanRow } from "@/lib/library-form";
+import { cleanPricing, pricingErrors, readPricingInput, type PricingValues } from "@/lib/pricing-form";
 import { refreshLibraryProfileCompletenessScore } from "@/lib/library-profile-score-server";
 import { getLibraryCacheTarget, revalidateLibraryContent } from "@/lib/revalidate-library-content";
 import { logLibraryActivity } from "@/lib/library-activity";
@@ -18,7 +18,7 @@ export type OwnerUpdateInput = {
   closing: string;
   seats: string;
   note: string;
-  plans: PlanRow[];
+  pricing: PricingValues;
   /** The owner removed every plan on purpose. */
   removeAllPlans: boolean;
 };
@@ -33,11 +33,10 @@ export async function saveOwnerUpdate(token: string, input: OwnerUpdateInput): P
   if (!outreach) return { ok: false, error: "This link has expired. Reply on WhatsApp for a new one." };
 
   // Same plan rules as the owner and staff forms.
-  const rows = Array.isArray(input.plans) ? input.plans.slice(0, 50) : [];
-  const check = validateLibraryForm({ ...emptyLibraryFormValues(), plans: rows }, { mode: "staff" });
-  const planProblem = Object.entries(check).find(([key]) => key.startsWith("plans"));
-  if (planProblem) return { ok: false, error: planProblem[1] };
-  const drafts = planRowsToDrafts(rows);
+  const pricing = readPricingInput(input.pricing);
+  const planProblem = Object.values(pricingErrors(pricing))[0];
+  if (planProblem) return { ok: false, error: planProblem };
+  const { plans: drafts, offers } = cleanPricing(pricing);
 
   const hoursGiven = input.hoursMode === "24h" || (input.hoursMode === "set" && TIME.test(input.opening) && TIME.test(input.closing));
   if (input.hoursMode === "set" && !hoursGiven) return { ok: false, error: "Enter both opening and closing time. / खुलने और बंद होने का समय भरें।" };
@@ -45,7 +44,7 @@ export async function saveOwnerUpdate(token: string, input: OwnerUpdateInput): P
   const seats = seatsRaw ? Number(seatsRaw) : null;
   if (seats !== null && (seats < 1 || seats > 2000)) return { ok: false, error: "Seats should be between 1 and 2000." };
   const note = String(input.note ?? "").slice(0, 1000).trim();
-  const changePlans = drafts.length > 0 || input.removeAllPlans;
+  const changePlans = drafts.length > 0 || offers.length > 0 || input.removeAllPlans;
 
   if (!hoursGiven && !seats && !note && !changePlans) return { ok: false, error: "Fill at least one thing. / कम से कम एक जानकारी भरें।" };
 
@@ -67,6 +66,7 @@ export async function saveOwnerUpdate(token: string, input: OwnerUpdateInput): P
     changes.closing_time = input.hoursMode === "24h" ? "00:00" : input.closing;
   }
   if (seats) changes.total_seats = seats;
+  if (changePlans) changes.offers = offers;
   if (!library.whatsapp_number) changes.whatsapp_number = outreach.phone_e164;
 
   const { error: updateError } = await supabaseServer.from("library_branches").update(changes as never).eq("id", libraryId);
@@ -92,7 +92,7 @@ export async function saveOwnerUpdate(token: string, input: OwnerUpdateInput): P
     outreach_id: outreach.id,
     phone_e164: outreach.phone_e164,
     kind: "form",
-    payload: { hoursMode: input.hoursMode, opening: input.opening, closing: input.closing, seats, note, plans: drafts, removeAllPlans: input.removeAllPlans },
+    payload: { hoursMode: input.hoursMode, opening: input.opening, closing: input.closing, seats, note, plans: drafts, offers, removeAllPlans: input.removeAllPlans },
     applied: true,
   });
   await db.from("library_owner_outreach").update({ status: "updated", owner_updated_at: new Date().toISOString() }).eq("id", outreach.id);

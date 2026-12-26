@@ -17,6 +17,7 @@ export type FeePlanLike = {
   duration_label?: string | null;
   seat_type?: string | null;
   hours_per_day?: number | null;
+  validity_days?: number | null;
 };
 
 export type LibrarySeoInput = TimingInput & {
@@ -119,7 +120,9 @@ export function effectivePrice(plan: FeePlanLike): number | null {
 }
 
 export function getPriceRange(plans: FeePlanLike[]): { min: number; max: number } | null {
-  const prices = plans.map(effectivePrice).filter((value): value is number => value !== null);
+  // Day and week passes would make the range look cheaper than a month costs.
+  const monthly = plans.filter((plan) => (plan.validity_days ?? 30) >= 28);
+  const prices = (monthly.length ? monthly : plans).map(effectivePrice).filter((value): value is number => value !== null);
   if (prices.length === 0) return null;
   return { min: Math.min(...prices), max: Math.max(...prices) };
 }

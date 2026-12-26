@@ -1,3 +1,4 @@
+import { monthlyPrice } from "@/lib/library-plans";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { unstable_cache } from "next/cache";
@@ -49,6 +50,7 @@ type Row = {
     is_active: boolean | null;
     seat_type: string | null;
     duration_key: string | null;
+    validity_days: number | null;
   }>;
 };
 
@@ -57,7 +59,7 @@ async function buildFeeReport(cityName: string): Promise<FeeReport> {
   for (let page = 0; page < 20; page++) {
     const { data, error } = await supabaseServer
       .from("library_branches")
-      .select("id, locality, library_fee_plans!inner(price, discounted_price, is_active, seat_type, duration_key)")
+      .select("id, locality, library_fee_plans!inner(price, discounted_price, is_active, seat_type, duration_key, validity_days)")
       .eq("is_active", true)
       .eq("city", cityName)
       .order("id")
@@ -75,8 +77,10 @@ async function buildFeeReport(cityName: string): Promise<FeeReport> {
       plans
         .map((plan) => plan.discounted_price ?? plan.price)
         .filter((value): value is number => typeof value === "number" && value > 0);
-    const monthly = active.filter((plan) => !plan.duration_key || plan.duration_key === "1_month");
-    const prices = priced(monthly).length ? priced(monthly) : priced(active);
+    const days = (plan: (typeof active)[number]) => plan.validity_days ?? 30;
+    const monthly = active.filter((plan) => days(plan) >= 28 && days(plan) <= 31);
+    // No one-month plan: longer plans per month. Day and week passes never count.
+    const prices = priced(monthly).length ? priced(monthly) : active.map(monthlyPrice).filter((value): value is number => value !== null);
     if (prices.length === 0) continue;
     const reserved = priced(monthly.filter((plan) => plan.seat_type === "reserved"));
     const unreserved = priced(monthly.filter((plan) => plan.seat_type !== "reserved"));

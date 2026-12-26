@@ -24,7 +24,7 @@ type Row = {
   opening_time: string | null;
   closing_time: string | null;
   verification_status: string | null;
-  library_fee_plans: Array<{ price: number; discounted_price: number | null; is_active: boolean | null }> | null;
+  library_fee_plans: Array<{ price: number; discounted_price: number | null; is_active: boolean | null; validity_days: number | null }> | null;
 };
 
 export async function GET() {
@@ -37,7 +37,7 @@ export async function GET() {
     const { data, error } = await supabaseServer
       .from("library_branches")
       .select(
-        "slug, city, display_name, locality, nearest_metro, nearest_metro_distance_km, total_seats, aggregate_rating, review_count, amenities_text, opening_time, closing_time, verification_status, library_fee_plans(price, discounted_price, is_active)",
+        "slug, city, display_name, locality, nearest_metro, nearest_metro_distance_km, total_seats, aggregate_rating, review_count, amenities_text, opening_time, closing_time, verification_status, library_fee_plans(price, discounted_price, is_active, validity_days)",
       )
       .eq("is_active", true)
       .order("profile_completeness_score", { ascending: false, nullsFirst: false })
