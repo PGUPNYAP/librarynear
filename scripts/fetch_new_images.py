@@ -39,9 +39,11 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fetch_images as base  # noqa: E402  (loads .env.local and the Supabase client)
 
-NEW_KEY = os.environ.get("IMAGEKIT_NEW_PRIVATE_KEY", "").strip()
-if NEW_KEY:
-    base.IK_PRIVATE_KEY = NEW_KEY
+# ImageKit accounts in the order they are filled. When one is full (six
+# uploads in a row fail), the run moves to the next; it stops after the last.
+IK_KEYS = [k for k in (os.environ.get(name, "").strip() for name in (
+    "IMAGEKIT_NEW_PRIVATE_KEY", "IMAGEKIT_3_PRIVATE_KEY")) if k] or [base.IK_PRIVATE_KEY]
+base.IK_PRIVATE_KEY = IK_KEYS[0]
 
 SITE_URL = os.environ.get("SITE_URL", "https://www.librarynear.com").rstrip("/")
 REVALIDATE_SECRET = os.environ.get("REVALIDATE_SECRET", "").strip()
@@ -247,7 +249,12 @@ def main() -> None:
                     else:
                         failed_uploads += 1
                         if failed_uploads >= 6:
-                            raise SystemExit("Six uploads in a row failed (ImageKit limit?). Stopping.")
+                            at = IK_KEYS.index(base.IK_PRIVATE_KEY)
+                            if at + 1 >= len(IK_KEYS):
+                                raise SystemExit("Six uploads in a row failed (ImageKit limit?). Stopping.")
+                            base.IK_PRIVATE_KEY = IK_KEYS[at + 1]
+                            failed_uploads = 0
+                            print(f"  == ImageKit account {at + 1} looks full; moving to account {at + 2}", flush=True)
                     if len(uploaded) >= args.per_library:
                         break
 
