@@ -53,7 +53,7 @@ def refresh_pages(ids: list[str], lists: bool = False) -> None:
         return
     for start in range(0, len(ids), 200):
         chunk = ids[start:start + 200]
-        for attempt in range(3):
+        for attempt in range(5):
             try:
                 r = base.HTTP.post(
                     f"{SITE_URL}/api/cron/revalidate-libraries",
@@ -67,7 +67,7 @@ def refresh_pages(ids: list[str], lists: bool = False) -> None:
                 print(f"  [Refresh {r.status_code}] {r.text[:200]}", flush=True)
             except Exception as exc:
                 print(f"  [Refresh error] {exc}", flush=True)
-            time.sleep(5)
+            time.sleep(10 * (attempt + 1))
 
 
 # Listings already searched with no photo found; skipped on later runs.
@@ -206,6 +206,7 @@ def main() -> None:
 
     saved_libs = saved_photos = total_bytes = failed_uploads = 0
     pending_refresh: list[str] = []
+    refresh_batches = 0
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=base.HEADLESS)
         context = browser.new_context(locale="en-US")
@@ -259,7 +260,11 @@ def main() -> None:
                     saved_libs += 1
                     pending_refresh.append(lib["id"])
                     if len(pending_refresh) >= 20:
-                        refresh_pages(pending_refresh)
+                        # Every 10th batch (about 200 listings) also refreshes the
+                        # city pages and search, so photos show there before the
+                        # run ends.
+                        refresh_batches += 1
+                        refresh_pages(pending_refresh, lists=refresh_batches % 10 == 0)
                         pending_refresh = []
                     saved_photos += len(uploaded)
                     print(f"  -> saved {len(uploaded)} photos", flush=True)
