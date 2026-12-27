@@ -41,6 +41,7 @@ type LibraryImage = Pick<Tables<"library_images">, "imagekit_url" | "sort_order"
 type LibraryDetailData = Pick<
   LibraryBranch,
   | "id"
+  | "updated_at"
   | "slug"
   | "city"
   | "display_name"
@@ -76,6 +77,7 @@ type Booking = { focusxLibraryId: string; plans: BookablePlan[] };
 
 const LIBRARY_DETAIL_SELECT = `
   id,
+  updated_at,
   slug,
   city,
   display_name,
@@ -594,6 +596,7 @@ export default async function LibraryDetailPage({ params }: PageProps) {
     isPartOf: { "@id": `${siteUrl}/#website` },
     publisher: { "@id": `${siteUrl}/#organization` },
     speakable: { "@type": "SpeakableSpecification", cssSelector: ["#library-summary"] },
+    ...(lib.updated_at ? { dateModified: lib.updated_at } : {}),
   };
   const jsonLd = [librarySchema, breadcrumbSchema, webPageSchema, faqPageSchema(faqs)];
 
@@ -823,6 +826,14 @@ export default async function LibraryDetailPage({ params }: PageProps) {
             <h2 id="about-heading" className="mb-3 text-xl font-bold text-black">About {lib.display_name}</h2>
             {/* Answer-first summary: the sentence answer engines quote (speakable). */}
             <p id="library-summary" className="text-[15px] leading-7 text-black">{answerSummary}</p>
+            {lib.updated_at ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Details last updated{" "}
+                <time dateTime={lib.updated_at}>
+                  {new Date(lib.updated_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
+                </time>
+              </p>
+            ) : null}
             {/* The generated description only repeats the summary, so show the owner's own text only. */}
             {lib.description ? <p className="mt-3 whitespace-pre-wrap leading-7 text-muted-foreground">{lib.description}</p> : null}
           </section>

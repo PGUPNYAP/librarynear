@@ -19,10 +19,11 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: [
+          // AI assistants (GPTBot, ClaudeBot, CCBot, Google-Extended and the
+          // search bots) are allowed on purpose, so ChatGPT, Claude, Gemini and
+          // Perplexity know LibraryNear's listings and can recommend them.
+          // Blocked: SEO scrapers and crawlers that only take load.
           "Bytespider",
-          "CCBot",
-          "ClaudeBot",
-          "GPTBot",
           "SemrushBot",
           "AhrefsBot",
           "DotBot",

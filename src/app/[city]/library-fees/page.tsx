@@ -305,7 +305,11 @@ export default async function LibraryFeesPage({ params }: PageProps) {
       ) : null}
 
       <p className="mt-10 text-xs text-muted-foreground">
-        Based on each library&apos;s lowest active monthly plan. Updated daily.{" "}
+        Based on each library&apos;s lowest active monthly plan. Updated{" "}
+        <time dateTime={report.updatedAt}>
+          {new Date(report.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
+        </time>
+        .{" "}
         <IntentLink href="/editorial-policy" className="underline">How we calculate this</IntentLink>.
       </p>
     </div>
