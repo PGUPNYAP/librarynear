@@ -31,6 +31,15 @@ which only you can do.
 
 Nothing sends until the WhatsApp settings below are set.
 
+## After an owner saves: the Google Maps link
+
+The thank-you screen asks the owner to add their LibraryNear page to their own
+Google Maps listing (Edit profile → Contact → Website or Booking link), with a
+Copy button and Hindi steps. The same text is sent on WhatsApp right after
+saving; WhatsApp only delivers it inside a 24-hour window opened by the
+owner's own message, so a failure there is ignored. The link carries
+`utm_campaign=gbp`, so visits from Google Maps show up separately.
+
 ## What you need to do (about an hour, plus Meta's review time)
 
 ### 1. Create the database tables (2 minutes)

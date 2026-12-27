@@ -3,6 +3,9 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { findOutreach, outreachDb } from "@/lib/owner-outreach";
 import { pricingFromSaved } from "@/lib/pricing-form";
 import { OwnerUpdateForm } from "./owner-update-form";
+import { GoogleLinkStep } from "./google-link-step";
+import { citySlug } from "@/lib/places";
+import { getSiteUrl } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +70,9 @@ export default async function OwnerUpdatePage({ params, searchParams }: PageProp
           Students will see these details on {library?.display_name ?? "your listing"} shortly. / आपकी जानकारी जल्द ही पेज पर दिखेगी।
         </p>
         <p className="mt-4 text-sm text-gray-500">You can open this link again any time in the next 30 days to change them.</p>
+        {library?.slug && library.city ? (
+          <GoogleLinkStep pageUrl={`${getSiteUrl()}/${citySlug(library.city)}/library/${library.slug}?utm_source=google&utm_medium=organic&utm_campaign=gbp`} />
+        ) : null}
       </Shell>
     );
   }

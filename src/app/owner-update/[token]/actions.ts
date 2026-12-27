@@ -8,6 +8,10 @@ import { getLibraryCacheTarget, revalidateLibraryContent } from "@/lib/revalidat
 import { logLibraryActivity } from "@/lib/library-activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { findOutreach, outreachDb } from "@/lib/owner-outreach";
+import { after } from "next/server";
+import { sendText } from "@/lib/whatsapp";
+import { citySlug } from "@/lib/places";
+import { getSiteUrl } from "@/lib/site-url";
 
 const db = outreachDb;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -106,6 +110,33 @@ export async function saveOwnerUpdate(token: string, input: OwnerUpdateInput): P
     changedFields: [...Object.keys(changes), ...(changePlans ? ["fee_plans"] : [])],
     notes: `Owner of ${library.display_name} updated details from the WhatsApp link (${drafts.length} plan${drafts.length === 1 ? "" : "s"}).${note ? ` Note: ${note}` : ""}`,
   });
+
+  // Ask the owner to put their LibraryNear page on their Google Maps listing.
+  // Only the owner can do that. WhatsApp delivers this free text only inside a
+  // 24-hour window opened by the owner's own message, so a failure is ignored:
+  // the thank-you screen shows the same step.
+  const target = await getLibraryCacheTarget(libraryId);
+  if (target?.city && target.slug) {
+    const pageUrl = `${getSiteUrl()}/${citySlug(target.city)}/library/${target.slug}?utm_source=google&utm_medium=organic&utm_campaign=gbp`;
+    after(async () => {
+      try {
+        await sendText(
+          outreach.phone_e164,
+          [
+            `Thank you! ${library.display_name} is updated on LibraryNear.`,
+            "",
+            "One more step to get students from Google Maps: add this link to your Google listing.",
+            pageUrl,
+            "",
+            "Google Maps → your library → Edit profile → Contact → Website (or Booking link) → paste → Save.",
+            "Google Maps → अपनी लाइब्रेरी → Edit profile → Contact → Website में लिंक पेस्ट करें।",
+          ].join("\n"),
+        );
+      } catch (error) {
+        console.error("Google link message failed:", error);
+      }
+    });
+  }
 
   return { ok: true };
 }

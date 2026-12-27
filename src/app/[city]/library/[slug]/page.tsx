@@ -36,7 +36,7 @@ import {
 
 type LibraryBranch = Tables<"library_branches">;
 type FeePlan = Tables<"library_fee_plans">;
-type LibraryImage = Pick<Tables<"library_images">, "imagekit_url" | "sort_order" | "is_cover">;
+type LibraryImage = Pick<Tables<"library_images">, "imagekit_url" | "sort_order" | "is_cover" | "created_at">;
 
 type LibraryDetailData = Pick<
   LibraryBranch,
@@ -124,12 +124,14 @@ const LIBRARY_DETAIL_SELECT = `
     validity_days,
     slots,
     sale_starts_on,
-    sale_ends_on
+    sale_ends_on,
+    updated_at
   ),
   library_images (
     imagekit_url,
     sort_order,
-    is_cover
+    is_cover,
+    created_at
   )
 `;
 
@@ -586,6 +588,12 @@ export default async function LibraryDetailPage({ params }: PageProps) {
       item: entry.item,
     })),
   };
+  // Newest change to the listing, its plans or its photos.
+  const lastUpdated =
+    [lib.updated_at, ...(lib.library_fee_plans ?? []).map((plan) => plan.updated_at), ...(lib.library_images ?? []).map((image) => image.created_at)]
+      .filter((value): value is string => Boolean(value))
+      .sort()
+      .at(-1) ?? null;
   const webPageSchema = {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -596,7 +604,7 @@ export default async function LibraryDetailPage({ params }: PageProps) {
     isPartOf: { "@id": `${siteUrl}/#website` },
     publisher: { "@id": `${siteUrl}/#organization` },
     speakable: { "@type": "SpeakableSpecification", cssSelector: ["#library-summary"] },
-    ...(lib.updated_at ? { dateModified: lib.updated_at } : {}),
+    ...(lastUpdated ? { dateModified: lastUpdated } : {}),
   };
   const jsonLd = [librarySchema, breadcrumbSchema, webPageSchema, faqPageSchema(faqs)];
 
@@ -826,11 +834,11 @@ export default async function LibraryDetailPage({ params }: PageProps) {
             <h2 id="about-heading" className="mb-3 text-xl font-bold text-black">About {lib.display_name}</h2>
             {/* Answer-first summary: the sentence answer engines quote (speakable). */}
             <p id="library-summary" className="text-[15px] leading-7 text-black">{answerSummary}</p>
-            {lib.updated_at ? (
+            {lastUpdated ? (
               <p className="mt-2 text-xs text-muted-foreground">
                 Details last updated{" "}
-                <time dateTime={lib.updated_at}>
-                  {new Date(lib.updated_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
+                <time dateTime={lastUpdated}>
+                  {new Date(lastUpdated).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
                 </time>
               </p>
             ) : null}
